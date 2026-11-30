@@ -2991,20 +2991,37 @@ def _factor_breakdown():
         _main_date = str(date)[:10]
         _src_dates = _factor_source_dates(_main_date)
         toks = []
+        # 🔴 2026-11-28：**forward fill 也要标 `(T-n)`** ✗
+        #   实测：`PUT-CALL 18.2〔11-25〕` 落后 2 天，但**没有任何 T-n 标记** ✗
+        #   根因：`(T-n)` 原来只在「**分数缺失**、回退前值」时标 ✗
+        #     而 `features.csv` 已 forward fill ⇒ 分数**看起来存在**（值是旧的）✗
+        #     ⇒ 同一个「数据滞后」现象，VIX 标 `(T-1)`、PUT-CALL 只标日期 ✗
+        #     ⇒ 读者得自己算「11-27 − 11-25 = 2 天」✗
+        #   ⇒ 统一：源日期落后 ≥1 个交易日就标 `(T-n)` ✓
+        from fg_system import trading_days as _tdx
         for k, s in summary.items():
             _d = _src_dates.get(k)
             # 只标**与主数据日不同**的（相同不标，避免每项都带日期 ✓）
             _tag = ("〔%s〕" % _d[5:]) if (_d and _d != _main_date) else ""
+            _slag = 0
+            if _d and _d != _main_date:
+                try:
+                    _slag = _tdx.session_lag(_d, _main_date)
+                except (TypeError, ValueError):
+                    _slag = 0
+            _lt = "(T-%d)" % _slag if _slag >= 1 else ""
             if s["score"] is None:
                 prev, lag = _prev_factor_value(whole, k)
                 if prev is None:
                     toks.append("%s —" % labels[k])
                 else:
+                    # 这条分支的 `(T-n)` 来自「回退了几行」，语义更准 ⇒ 用 `lag`
                     toks.append("%s %.1f(T-%d)%s"
                                 % (labels[k], prev, lag, _tag))
                 continue
-            toks.append("%s %.1f %s%s"
-                        % (labels[k], s["score"], s["zone_name"], _tag))
+            toks.append("%s %.1f %s%s%s"
+                        % (labels[k], s["score"], s["zone_name"],
+                           _lt, _tag))
         # 有因子滞后时，在首行补一句说明（避免读者不知道〔MM-DD〕是什么意思）
         _lagged = [(labels[k], _src_dates[k]) for k in summary
                    if _src_dates.get(k) and _src_dates[k] != _main_date]
