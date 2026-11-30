@@ -423,7 +423,15 @@ def build_snapshot():
         snap["fg"] = {
             "date": str(row["date"].date()), "fg_index": round(float(row["fg_index"]), 1),
             "fg_index_abs": _abs,
-            "zone": row["zone"], "target_position": row["target_position"],
+            "zone": row["zone"],
+            # 🔴 2026-11-30：**展示用 `target_position_raw`** ✗
+            #   `target_position` 已被 `pipeline` `shift(1)`（回测口径：
+            #     T 日开盘执行 T-1 收盘信号）⇒ 展示端会继承 1 天时滞 ✗
+            #   实测：`贪恐 26.7 [zone 1] · 目标仓位 51.7%` —— 51.7% 是
+            #     `zone 0` 的 target（45% + 6.7% 弹药）⇒ 偏离被低估 11.2pp ✗
+            #   ⇒ 优先读 raw；旧 features.csv 没这列时退回（不崩）✓
+            "target_position": row.get("target_position_raw",
+                                       row["target_position"]),
             "drawdown": row["drawdown"], "circuit_breaker": bool(row["circuit_breaker"]),
             # 第 12.49 条：防抖要 `extreme`（极端规则豁免）⇒ 从 features 带出来 ✓
             "extreme": bool(row["extreme"]) if "extreme" in row.index else False,

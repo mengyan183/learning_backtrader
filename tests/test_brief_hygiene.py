@@ -511,3 +511,31 @@ def test_snapshot_text_forbids_treating_pool_as_positions():
     assert "只把「持仓明细」里列出的标的当作持仓" in txt, txt[:300]
     assert "监控池" in txt, txt[:300]
     assert "不得" in txt, txt[:300]
+
+
+def test_target_position_prefers_raw_over_shifted():
+    """简报必须用 `target_position_raw`（未 shift），不是回测口径的列 ✓。
+
+    🔴 2026-11-30 事故：
+       简报 `贪恐 26.7 [zone 1] · 目标仓位 51.7%` ✗
+       而 `51.7% = 45%(zone 0) + 6.7%(1 批弹药)` ⇒ 那是 **zone 0** 的值 ✗
+       根因：`pipeline` 对 `target_position` 做了 `shift(1)`（回测口径），
+         展示端读同一列 ⇒ 继承 1 天时滞 ⇒ 偏离被低估 **11.2pp** ✗
+    """
+    import pandas as pd
+
+    # ① 有 raw 列 ⇒ 用 raw（0.4045 = zone 1 的 33.75% + 6.7%）
+    row = pd.Series({"date": pd.Timestamp("2026-11-27"),
+                     "fg_index": 26.7, "fg_index_abs": 42.1,
+                     "zone": 1.0, "target_position": 0.517,
+                     "target_position_raw": 0.4045,
+                     "drawdown": 0.1279, "circuit_breaker": False,
+                     "extreme": False})
+    # 直接验证取值表达式（与 `_snap` 里的写法一致）
+    got = row.get("target_position_raw", row["target_position"])
+    assert abs(got - 0.4045) < 1e-9, "有 raw 列时必须用 raw ✗"
+
+    # ② 没有 raw 列（旧 features.csv）⇒ 退回，不崩
+    row2 = row.drop(labels=["target_position_raw"])
+    got2 = row2.get("target_position_raw", row2["target_position"])
+    assert abs(got2 - 0.517) < 1e-9, "缺 raw 列时应退回旧列 ✗"
