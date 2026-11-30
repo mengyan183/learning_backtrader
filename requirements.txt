@@ -30,7 +30,7 @@ scipy==1.14.1
 #     · 漏 Good Friday（2026-04-03）—— NYSE 休市
 #     · 没有 half-day（感恩节次日/平安夜 13:00 收市）
 #   ⇒ 用 `exchange_calendars` 的 `XNYS` 日历，含历史临时休市（9/11、Sandy）✓
-exchange_calendars   # ⚠️ 版本待回填（装完用 pip show 查）
+exchange_calendars==4.13.3
 
 # ---------------------------------------------------------------- 开发/测试
 # 483 个测试依赖它。生产运行不需要。
