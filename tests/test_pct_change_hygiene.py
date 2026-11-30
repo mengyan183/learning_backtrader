@@ -34,7 +34,9 @@ SCAN_DIRS = ("fg_system", "scripts")
 PAT = re.compile(r"pct_change\(([^)]*)\)")
 
 #: 🔴 **已知债务清单**（2026-11-30 基线）✓
-#: 批 1 已清 `fg_system/factors/*` 5 个文件（11 处）⇒ 现 79 处 / 33 文件 ✓
+#: 批 1 清 `fg_system/factors/*` 5 文件（11 处）✓
+#: 批 2 清 `data/loader`·`leverage`·`drift_monitor`·`fetch_sentiment`·`queue_actions/*` 6 文件（9 处）✓
+#: ⇒ 现 **70 处 / 27 文件** ✓
 #: 只允许**减少**；减少后请同步下调本表（不要留着占位）✓
 KNOWN_DEBT = {
     "fg_system/backtest/attribution.py": 2,
@@ -42,15 +44,12 @@ KNOWN_DEBT = {
     "fg_system/backtest/runner.py": 3,
     "fg_system/cli.py": 2,
     "fg_system/dashboard/report.py": 2,
-    "fg_system/data/loader.py": 2,
     "fg_system/data/splits.py": 1,
     "fg_system/data/synthetic.py": 2,
-    "fg_system/leverage.py": 2,
     "fg_system/shoutu_analysis.py": 2,
     "scripts/analyze_shoutu_greed.py": 3,
     "scripts/backtest_ene_reduce.py": 1,
     "scripts/crude_factor_check.py": 2,
-    "scripts/drift_monitor.py": 2,
     "scripts/eval_f012_f008.py": 1,
     "scripts/eval_f020.py": 2,
     "scripts/eval_gold_ratio_retest.py": 1,
@@ -60,10 +59,7 @@ KNOWN_DEBT = {
     "scripts/factor_reduce_probe.py": 1,
     "scripts/factor_screen_extend.py": 2,
     "scripts/fetch_market_data.py": 4,
-    "scripts/fetch_sentiment.py": 1,
     "scripts/putcall_factor_check.py": 1,
-    "scripts/queue_actions/data.py": 1,
-    "scripts/queue_actions/research.py": 1,
     "scripts/screen_factors.py": 7,
     "scripts/sweep_ene_ratio.py": 1,
     "scripts/vector_scan_bench.py": 1,
