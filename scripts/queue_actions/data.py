@@ -610,7 +610,8 @@ def _act_inspect_csv(params):
             out["symbols"][s] = g[cols].to_dict(orient="records")
             # 顺带算最近几天的**日收益** ✓（看跳变 ✗）
             if "close" in g.columns and len(g) > 1:
-                r = g["close"].pct_change().dropna()
+                r = (g["close"].ffill()
+                     .pct_change(fill_method=None).dropna())
                 out["symbols"][s + "_ret"] = [round(float(x), 4)
                                               for x in r.tail(n - 1)]
     elif "date" in d.columns:

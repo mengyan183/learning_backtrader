@@ -238,7 +238,7 @@ def check_price_series(df, symbol, jump=JUMP_LEV):
         issues.append("%s: 断档 %s→%s（%d 天）" %
                       (symbol, d_r.iloc[idx - 1].date(), d_r.iloc[idx].date(),
                        int(gap.iloc[idx])))
-    ret = recent["close"].pct_change()
+    ret = recent["close"].ffill().pct_change(fill_method=None)
     big = ret.abs() > jump
     if big.any():
         idx = int(big[big].index[0])
@@ -268,7 +268,7 @@ def check_vix_series(df):
         idx = int(gap[gap > GAP_DAYS].index[0])
         issues.append("vix: 断档 %s→%s（%d 天）" %
                       (d_r.iloc[idx - 1].date(), d_r.iloc[idx].date(), int(gap.iloc[idx])))
-    ret = c_r.pct_change()
+    ret = c_r.ffill().pct_change(fill_method=None)
     if (ret.abs() > JUMP_VIX).any():
         idx = int((ret.abs() > JUMP_VIX).idxmax())
         issues.append("vix: 跳空 %.1f%%（%s）超阈值 %.0f%%" %
