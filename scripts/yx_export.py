@@ -84,11 +84,11 @@ def probe():
     """实证：哪个参数能按笔记本过滤 ✓"""
     print("### 探测过滤参数")
     d, err = _list({"source": "skill", "resultSpec": SPEC,
-                    "offset": 0, "limit": 1})
+                    "offset": "0", "limit": "1"})
     if d is None:
         print("  ❌ 基准查询失败：" + err)
         return None
-    total_all = d.get("total")
+    total_all = str(d.get("total"))      # ⚠️ 可能是字符串 ✗
     print("  基准（无过滤）total = %s" % total_all)
 
     nb = "3d78c105-d1eb-4f80-a407-221d8cd2c767"      # 微信
@@ -101,7 +101,7 @@ def probe():
     ok = None
     for name, extra in cands:
         body = {"source": "skill", "resultSpec": SPEC,
-                "offset": 0, "limit": 1}
+                "offset": "0", "limit": "1"}
         body.update(extra)
         d2, err2 = _list(body)
         if d2 is None:
@@ -125,7 +125,7 @@ def export(notebook_name, extra, max_pages=200):
     with open(path, "w", encoding="utf-8") as f:
         while page < max_pages:
             body = {"source": "skill", "resultSpec": SPEC,
-                    "offset": offset, "limit": 100}
+                    "offset": str(offset), "limit": "100"}
             body.update(extra)
             d, err = _list(body)
             if d is None:
