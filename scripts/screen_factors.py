@@ -37,10 +37,10 @@ SPLITS = [("样本内", "2019-10-01", "2022-12-31"),
 
 def price_composite(s, w=W):
     """价格因子（与生产 F3 同结构）：动量 20/60 + RSI14 + 距 52 周高点 + 波动率反转。"""
-    mom = (rolling_pct(s.pct_change(20), w) + rolling_pct(s.pct_change(60), w)) / 2.0
+    mom = (rolling_pct(s.ffill().pct_change(20, fill_method=None), w) + rolling_pct(s.ffill().pct_change(60, fill_method=None), w)) / 2.0
     strength = rolling_pct(rsi(s), w)
     dd = 1.0 - rolling_pct(drawdown_52w(s), w)
-    vol = s.pct_change().rolling(20).std() * np.sqrt(252)
+    vol = s.ffill().pct_change(fill_method=None).rolling(20).std() * np.sqrt(252)
     calm = 1.0 - rolling_pct(vol, w)
     return (mom + strength + dd + calm) / 4.0
 
@@ -53,17 +53,17 @@ def rel_strength(a, b, w=W, days=60):
     使因子塌缩到单一分组。首轮实测正是这样：`fxi_rel_spy` 的 `spread` 为 NaN。
     改用「变动」后取值连续，不会退化。
     """
-    return rolling_pct((a / b).pct_change(days), w)
+    return rolling_pct((a / b).ffill().pct_change(days, fill_method=None), w)
 
 
 def vol_reversal(s, w=W):
     """波动率反转：波动高 = 恐惧（低分）。"""
-    vol = s.pct_change().rolling(20).std() * np.sqrt(252)
+    vol = s.ffill().pct_change(fill_method=None).rolling(20).std() * np.sqrt(252)
     return 1.0 - rolling_pct(vol, w)
 
 
 def mom_only(s, w=W, days=60):
-    return rolling_pct(s.pct_change(days), w)
+    return rolling_pct(s.ffill().pct_change(days, fill_method=None), w)
 
 
 # 量价类因子需要 volume。为不改动全部 lambda 签名，用模块级 VOL（**仅研究脚本**，
@@ -98,7 +98,7 @@ def downside_share(s, w=W, days=20):
     与 `vol_reversal` 的区别：它只看**总波动**，本项区分**方向**。
     两者相关但不相同，可用于判断是否构成**独立**的第二因子。
     """
-    r = s.pct_change()
+    r = s.ffill().pct_change(fill_method=None)
     dn = r.clip(upper=0).rolling(days).std()
     up = r.clip(lower=0).rolling(days).std()
     return 1.0 - rolling_pct(dn / (dn + up), w)

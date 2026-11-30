@@ -71,7 +71,7 @@ def _metrics(ret, w):
 
 def _run(close, pos, ratio):
     p = pos.reindex(close.index).ffill()
-    r = close.pct_change()
+    r = close.ffill().pct_change(fill_method=None)
     w = (1.0 - p * ratio).clip(0.0, 1.0).shift(1)
     turn = w.diff().abs().fillna(0.0)
     return _metrics(w * r - turn * COST, w)

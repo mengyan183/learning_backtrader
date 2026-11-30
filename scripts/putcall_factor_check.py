@@ -26,7 +26,7 @@ def load():
     pc = pd.read_csv(os.path.join(RAW, "putcall.csv"), parse_dates=["date"])
     prices = pd.read_csv(os.path.join(RAW, "prices.csv"), parse_dates=["date"])
     spy = prices[prices["symbol"] == "SPY"][["date", "close"]].sort_values("date")
-    spy["ret"] = spy["close"].pct_change()
+    spy["ret"] = spy["close"].ffill().pct_change(fill_method=None)
     spy["next_ret"] = spy["ret"].shift(-1)  # 当日收盘 → 次日收盘
     df = pc.merge(spy[["date", "next_ret"]], on="date", how="inner").dropna(subset=["total_ratio", "next_ret"])
     return df

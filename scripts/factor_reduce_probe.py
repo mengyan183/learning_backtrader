@@ -103,7 +103,7 @@ def _run(close, pos, ratio, trend_filter=False, ma_n=200):
         ⇒ 这样「上涨时不少赚、下跌时才减仓」✓
     """
     p = pos.reindex(close.index).ffill()
-    r = close.pct_change()
+    r = close.ffill().pct_change(fill_method=None)
     w = (1.0 - p * ratio).clip(0.0, 1.0)
     if trend_filter:
         ma = close.rolling(ma_n, min_periods=ma_n).mean()

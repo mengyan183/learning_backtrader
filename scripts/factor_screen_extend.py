@@ -138,7 +138,7 @@ def factor_vix_term_change(vix, vix3m, window=5):
     a = a[~a.index.duplicated(keep="last")]
     b = b[~b.index.duplicated(keep="last")]
     term = (b / a).dropna()
-    return term.pct_change(window).replace([np.inf, -np.inf], np.nan)
+    return term.ffill().pct_change(window, fill_method=None).replace([np.inf, -np.inf], np.nan)
 
 
 # 因子注册表：--list 读它；main() 的检验段按 id 对应 factor_* 函数。
@@ -159,7 +159,7 @@ FACTORS = {
     },
     "F-012": {
         "name": "波动率结构（VIX 期限结构 term 滚动变化率）",
-        "formula": "term=vix3m/vix，term.pct_change(5) → SPY",
+        "formula": "term=vix3m/vix，term.ffill().pct_change(5, fill_method=None) → SPY",
         "direction": "正向(term 上行→恐慌缓和)",
         "status": "draft",
     },

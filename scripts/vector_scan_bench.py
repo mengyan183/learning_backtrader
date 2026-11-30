@@ -106,7 +106,7 @@ def vec_run(features, prices, lo, hi):
     f = f.join(df[["open", "high", "low", "close", "volume"]], how="inner")
     target = apply_debounce(target_series(f["fg_index"], lo, hi))
     close = f["close"]
-    r = close.pct_change().fillna(0.0)
+    r = close.ffill().pct_change(fill_method=None).fillna(0.0)
     # 次日执行：T 日 target 决定 T+1 收益（shift(1)）
     pos = target.shift(1).fillna(0.0)
     ret = pos * r

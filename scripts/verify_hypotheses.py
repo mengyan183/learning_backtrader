@@ -267,7 +267,7 @@ def verify_h007(df):
     if f.empty:
         return None, {"passed": False, "note": "无 TQQQ 价格数据，无法构造净值"}
     f["target"] = f["target_position"].shift(1).fillna(0.0)
-    f["daily_ret"] = f["close"].pct_change().fillna(0.0)
+    f["daily_ret"] = f["close"].ffill().pct_change(fill_method=None).fillna(0.0)
     f["nav"] = (1.0 + f["target"] * f["daily_ret"]).cumprod()
 
     def _group_mdd(sub):
@@ -757,8 +757,8 @@ def verify_h065(df):
                      % (len(frame), H065_ROLL_WINDOW)),
         }
 
-    qqq_ret = frame["qqq"].pct_change()
-    tlt_ret = frame["tlt"].pct_change()
+    qqq_ret = frame["qqq"].ffill().pct_change(fill_method=None)
+    tlt_ret = frame["tlt"].ffill().pct_change(fill_method=None)
     corr = qqq_ret.rolling(H065_ROLL_WINDOW).corr(tlt_ret)
     valid = corr.dropna()
 
@@ -788,7 +788,7 @@ def verify_h065(df):
 
     # 7) 辅助口径「挤压期」：VIX 收盘 > 全样本 80 分位 或 VIX 单日跳升 >20%。
     vix_q = float(vix.quantile(H065_VIX_QUANTILE)) if len(vix) else float("nan")
-    vix_jump = vix.pct_change()
+    vix_jump = vix.ffill().pct_change(fill_method=None)
     aux_raw = ((vix > vix_q) | (vix_jump > H065_VIX_JUMP_PCT)).fillna(False)
     aux_mask = aux_raw.reindex(frame.index).fillna(False).astype(bool)
     aux_squeeze_days = int(aux_mask.sum())
@@ -941,14 +941,14 @@ def verify_h068(df):
                                     H068_ROLL_WINDOW)),
         }
 
-    qqq_ret = frame["qqq"].pct_change()
-    tlt_ret = frame["tlt"].pct_change()
+    qqq_ret = frame["qqq"].ffill().pct_change(fill_method=None)
+    tlt_ret = frame["tlt"].ffill().pct_change(fill_method=None)
     corr = qqq_ret.rolling(H068_ROLL_WINDOW).corr(tlt_ret)
     valid = corr.dropna()
 
     # 4) 主口径挤压期（VIX 高分位 或 单日跳升）—— **不含** QQQ/TLT 方向。
     vix_q = float(frame["vix"].quantile(H068_VIX_QUANTILE))
-    vix_jump = frame["vix"].pct_change()
+    vix_jump = frame["vix"].ffill().pct_change(fill_method=None)
     squeeze = (((frame["vix"] > vix_q) | (vix_jump > H068_VIX_JUMP_PCT))
                .fillna(False).astype(bool))
 
@@ -1103,13 +1103,13 @@ def verify_h069(df):
             "note": "样本不足：对齐后仅 %d 日 ⇒ 无法判定。" % len(frame),
         }
 
-    qqq_ret = frame["qqq"].pct_change()
-    tlt_ret = frame["tlt"].pct_change()
+    qqq_ret = frame["qqq"].ffill().pct_change(fill_method=None)
+    tlt_ret = frame["tlt"].ffill().pct_change(fill_method=None)
     co_down = (qqq_ret < 0) & (tlt_ret < 0)
 
     # 4) 挤压期主口径（VIX 高分位 或 单日跳升）—— **不含** QQQ/TLT 方向。
     vix_q = float(frame["vix"].quantile(H069_VIX_QUANTILE))
-    vix_jump = frame["vix"].pct_change()
+    vix_jump = frame["vix"].ffill().pct_change(fill_method=None)
     squeeze = (((frame["vix"] > vix_q) | (vix_jump > H069_VIX_JUMP_PCT))
                .fillna(False).astype(bool))
 
@@ -1693,7 +1693,7 @@ def _daily_ret():
          ["net_value"].sum().sort_values("date"))
     if len(g) < 3:
         return None
-    g["ret"] = g["net_value"].pct_change()
+    g["ret"] = g["net_value"].ffill().pct_change(fill_method=None)
     g["abs_ret"] = g["ret"].abs()
     return g.dropna(subset=["ret"])
 
@@ -1828,7 +1828,7 @@ def verify_h017(df):
     if not lev:
         return {"passed": False, "status": "pending",
                 "reason": "5 只杠杆 ETF 一只都没有 ✗"}
-    chg = piv.pct_change()
+    chg = piv.ffill().pct_change(fill_method=None)
     rows = []
     for i in range(1, len(chg)):
         b = chg["BTC"].iloc[i]
@@ -2030,7 +2030,7 @@ def verify_h085(df):
     if ratio is None:
         return {"passed": False, "status": "pending",
                 "reason": "positions.csv 无 GDXU 持仓"}
-    ret = px.pct_change().abs()
+    ret = px.ffill().pct_change(fill_method=None).abs()
     vol = (ret * mv).sum(axis=1) / mv.sum(axis=1)
 
     j = _pd.DataFrame({"dr": ratio.diff(), "dv": vol.diff()}).dropna()

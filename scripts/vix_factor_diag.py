@@ -57,7 +57,7 @@ def main():
     # ③ 手算
     if v is not None:
         s = v.set_index("date")[col]
-        chg5 = s.pct_change(5)
+        chg5 = s.ffill().pct_change(5, fill_method=None)
         lv = rolling_pct(s, config.RANK_WINDOW)
         cp = rolling_pct(chg5, config.RANK_WINDOW)
         comp = 0.7 * lv + 0.3 * cp

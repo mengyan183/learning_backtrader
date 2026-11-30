@@ -148,8 +148,8 @@ def main():
     close = pd.DataFrame({s: wide[(s, "close")] for s in wide.columns.levels[0]})
 
     # 3× 杠杆损耗标定用的日收益：标的 FXI 与产品 YINN 各自对齐。
-    und_ret = close[UNDERLYING].pct_change().dropna()
-    lev_ret = close["YINN"].pct_change().dropna()
+    und_ret = close[UNDERLYING].ffill().pct_change(fill_method=None).dropna()
+    lev_ret = close["YINN"].ffill().pct_change(fill_method=None).dropna()
 
     print("=" * 100)
     print("YINN 成本后净收益取证（第 12.35 条**检验 2**：成本后净收益，§12.37 口径）")
