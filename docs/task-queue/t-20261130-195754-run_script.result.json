@@ -1,0 +1,13 @@
+{
+  "id": "t-20261130-195754-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_check_content.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_check_content.py\", \"args\": [], \"stdout\": \"=== 微信.full.jsonl ===\\n  条数：101\\n  content 长度：min 0 / 中位 0 / 均值 0 / max 0\\n  content 为空的：101 条\\n  含 HTML 标签：0 条（0%）\\n  含 <en-note>：0 条\\n  ⇒ 判定：纯文本/轻量标记，可直接用 ✓\\n\\n=== 投资.full.jsonl ===\\n  条数：38\\n  content 长度：min 0 / 中位 0 / 均值 0 / max 0\\n  content 为空的：38 条\\n  含 HTML 标签：0 条（0%）\\n  含 <en-note>：0 条\\n  ⇒ 判定：纯文本/轻量标记，可直接用 ✓\\n\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-11-30T19:58:45",
+  "finished_at": "2026-11-30T19:58:45",
+  "duration_s": 0.04
+}
