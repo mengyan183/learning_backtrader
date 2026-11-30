@@ -1,0 +1,18 @@
+{
+  "id": "t-20261130-192749-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_export.py",
+    "args": [
+      "--apply",
+      "--notebook",
+      "微信"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_export.py\", \"args\": [\"--apply\", \"--notebook\", \"微信\"], \"stdout\": \"### 导出「微信」(3d78c105-d1eb-4f80-a407-221d8cd2c767)\\n  offset=0     本页 100 累计 100   hasMore=True\\n  offset=100   本页 1   累计 101   hasMore=False\\n\\n✅ 101 条 → /Users/xingguo/learning_backtrader/Data/yinxiang/微信.jsonl\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-11-30T19:28:48",
+  "finished_at": "2026-11-30T19:28:49",
+  "duration_s": 1.65
+}

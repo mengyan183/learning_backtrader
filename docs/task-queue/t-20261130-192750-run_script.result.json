@@ -1,0 +1,18 @@
+{
+  "id": "t-20261130-192750-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_export.py",
+    "args": [
+      "--apply",
+      "--notebook",
+      "投资"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_export.py\", \"args\": [\"--apply\", \"--notebook\", \"投资\"], \"stdout\": \"### 导出「投资」(4c1cf5f6-92ae-4131-aa5d-55482cd4ab74)\\n  offset=0     本页 38  累计 38    hasMore=False\\n\\n✅ 38 条 → /Users/xingguo/learning_backtrader/Data/yinxiang/投资.jsonl\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-11-30T19:28:49",
+  "finished_at": "2026-11-30T19:28:50",
+  "duration_s": 0.52
+}
