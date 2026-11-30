@@ -73,7 +73,7 @@ def detect(prices_df):
         l = _close_series(prices_df, lev)
         if u.empty or l.empty:
             continue
-        for dt, v in u.pct_change().dropna().items():
+        for dt, v in u.ffill().pct_change(fill_method=None).dropna().items():
             if v > SPLIT_MIN_DROP or dt not in l.index:
                 continue
             pos = l.index.get_loc(dt)

@@ -457,7 +457,7 @@ def _cmd_backtest_v2(args):
             f = f.join(p[["open", "high", "low", "close", "volume"]], how="inner")
             _, returns = runner.run_single(f, symbol)
             m = runner.performance_metrics(returns) if returns is not None else {}
-            bh = runner.performance_metrics(p["close"].pct_change().dropna())
+            bh = runner.performance_metrics(p["close"].ffill().pct_change(fill_method=None).dropna())
             rows.append((symbol, m, bh))
             print("%-6s %11.2f%% %11.2f%% | %11.2f%% %11.2f%%" % (
                 symbol, m.get("annual_return", float("nan")) * 100,
@@ -485,7 +485,7 @@ def _cmd_backtest_v2(args):
     print("%-6s %10s %14s %14s" % ("标的", "最新权重", "买入持有年化", "买入持有回撤"))
     for symbol in config.SYMBOLS:
         p = prices[prices["symbol"] == symbol].set_index("date")["close"].sort_index()
-        bh = runner.performance_metrics(p.pct_change().dropna())
+        bh = runner.performance_metrics(p.ffill().pct_change(fill_method=None).dropna())
         print("%-6s %9.1f%% %13.2f%% %13.2f%%" % (
             symbol, last_w[symbol] * 100, bh["annual_return"] * 100,
             bh["max_drawdown"] * 100))

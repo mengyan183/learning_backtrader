@@ -153,8 +153,8 @@ def price_divergence(hist_price, ref_price, exclude_dates=None):
                 "corr_dret": nan, "max_abs_dret": nan, "mean_abs_dret": nan,
                 "excluded": 0}
     rel = (a - b).abs() / pd.concat([a.abs(), b.abs()], axis=1).max(axis=1)
-    ra = a.pct_change().dropna()
-    rb = b.pct_change().dropna()
+    ra = a.ffill().pct_change(fill_method=None).dropna()
+    rb = b.ffill().pct_change(fill_method=None).dropna()
     ra, rb = ra.align(rb, join="inner")
     excluded = 0
     if exclude_dates is not None and len(exclude_dates):

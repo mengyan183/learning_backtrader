@@ -159,7 +159,7 @@ def health_check(prices):
     print("%-7s %6s %-12s %-12s %9s %-12s" % ("symbol", "rows", "start", "end", "max|chg|", "date"))
     for sym in sorted(prices["symbol"].unique()):
         s = prices[prices["symbol"] == sym].sort_values("date")
-        chg = s["close"].pct_change()
+        chg = s["close"].ffill().pct_change(fill_method=None)
         if chg.notna().any():
             idx = chg.abs().idxmax()
             print(
@@ -178,7 +178,7 @@ def health_check(prices):
     hits = 0
     for sym in sorted(prices["symbol"].unique()):
         s = prices[prices["symbol"] == sym].sort_values("date").reset_index(drop=True)
-        chg = s["close"].pct_change()
+        chg = s["close"].ffill().pct_change(fill_method=None)
         for i in chg[chg.abs() > 0.40].index:
             print("  %-6s %s %+8.2f%%" % (sym, s["date"].loc[i].strftime("%Y-%m-%d"), chg.loc[i] * 100))
             hits += 1
@@ -197,7 +197,7 @@ def decay_analysis(prices):
         if len(j) < 200:
             continue
         lev_cum = j["lev"].iloc[-1] / j["lev"].iloc[0] - 1
-        und_ret = j["und"].pct_change().dropna()
+        und_ret = j["und"].ffill().pct_change(fill_method=None).dropna()
         theo = float((1 + 3 * und_ret).prod() - 1)  # 每日 3 倍再平衡的理论收益
         years = len(j) / 252.0
         gap = (lev_cum - theo) * 100
@@ -218,7 +218,7 @@ def decay_analysis(prices):
             if len(g) < 100:
                 continue
             lev_ret = g["lev"].iloc[-1] / g["lev"].iloc[0] - 1
-            r = g["und"].pct_change().dropna()
+            r = g["und"].ffill().pct_change(fill_method=None).dropna()
             theo = float((1 + 3 * r).prod() - 1)
             vol = float(r.std() * np.sqrt(252))
             print(

@@ -212,7 +212,7 @@ def build_all(raw_dir=None):
         cal = _trading_calendar(real, symbol, raw_dir)
         if cal is not None:
             und_close = und_close.reindex(cal).ffill().dropna()
-        und_ret = und_close.pct_change()
+        und_ret = und_close.ffill().pct_change(fill_method=None)
         close = build_synthetic_series(
             und_ret,
             leverage=config.CRYPTO_LEVERAGE[symbol],
@@ -270,7 +270,7 @@ def validate_against_real(raw_dir=None, gate=None):
             und = underlying[und_name].sort_index()
             if cal is not None:
                 und = und.reindex(cal).ffill().dropna()
-            und_ret = und.pct_change().reindex(r.index).dropna()
+            und_ret = und.ffill().pct_change(fill_method=None).reindex(r.index).dropna()
             rate = calibrate_cost_rate(
                 und_ret, r.reindex(und_ret.index), config.CRYPTO_LEVERAGE[symbol])
 

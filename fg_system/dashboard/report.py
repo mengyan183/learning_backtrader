@@ -710,7 +710,7 @@ def _decay_rate_block(features, prices):
         else:
             s = prices[prices["symbol"] == und].set_index("date")["close"].sort_index()
             rate = leverage.current_decay_rate(
-                s.pct_change().dropna(),
+                s.ffill().pct_change(fill_method=None).dropna(),
                 n=config.LEVERAGE_RATIO[lev],
                 product_rate=config.PRODUCT_COST_RATE.get(lev, 0.0),
             )
@@ -805,7 +805,7 @@ def _buy_and_hold_block(features, prices):
     rows = []
     for symbol in config.SYMBOLS:
         p = prices[prices["symbol"] == symbol].set_index("date").sort_index()["close"]
-        bh = p.pct_change().dropna()
+        bh = p.ffill().pct_change(fill_method=None).dropna()
         # target_position 在 pipeline 已整体 shift(1)（T 日执行 T-1 信号），
         # 此处不可再 shift，否则会退化为 T-2 信号、与 runner 口径不一致。
         ret = valid["target_position"].fillna(0.0).reindex(bh.index).fillna(0.0)
