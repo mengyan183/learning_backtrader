@@ -1,0 +1,18 @@
+{
+  "id": "t-20261130-195044-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_fetch_detail.py",
+    "args": [
+      "--apply",
+      "--notebook",
+      "投资"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_fetch_detail.py\", \"args\": [\"--apply\", \"--notebook\", \"投资\"], \"stdout\": \"### 投资：共 38 条，已完成 0，待取 38\\n  [ 20/ 38] ✅ 累计成功 20 / 失败 0\\n  [ 38/ 38] ✅ 累计成功 38 / 失败 0\\n\\n✅ 投资：成功 38 / 失败 0 ⇒ /Users/xingguo/learning_backtrader/Data/yinxiang/投资.full.jsonl\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-11-30T19:52:30",
+  "finished_at": "2026-11-30T19:52:46",
+  "duration_s": 15.91
+}

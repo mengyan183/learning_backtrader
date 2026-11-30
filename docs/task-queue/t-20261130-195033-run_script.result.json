@@ -1,0 +1,18 @@
+{
+  "id": "t-20261130-195033-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_fetch_detail.py",
+    "args": [
+      "--apply",
+      "--notebook",
+      "微信"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_fetch_detail.py\", \"args\": [\"--apply\", \"--notebook\", \"微信\"], \"stdout\": \"### 微信：共 101 条，已完成 0，待取 101\\n  [ 20/101] ✅ 累计成功 20 / 失败 0\\n  [ 40/101] ✅ 累计成功 40 / 失败 0\\n  [ 60/101] ✅ 累计成功 60 / 失败 0\\n  [ 80/101] ✅ 累计成功 80 / 失败 0\\n  [100/101] ✅ 累计成功 100 / 失败 0\\n  [101/101] ✅ 累计成功 101 / 失败 0\\n\\n✅ 微信：成功 101 / 失败 0 ⇒ /Users/xingguo/learning_backtrader/Data/yinxiang/微信.full.jsonl\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-11-30T19:51:43",
+  "finished_at": "2026-11-30T19:52:30",
+  "duration_s": 47.23
+}
