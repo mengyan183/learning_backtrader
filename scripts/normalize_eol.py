@@ -47,11 +47,24 @@ def main():
     before = [ln for ln in r.stdout.splitlines() if ln.strip()]
     print("当前工作区差异：%d 个文件" % len(before))
 
-    # ② renormalize（会改 index）
-    r = _git("add", "--renormalize", ".")
-    if r.returncode != 0:
-        print("❌ git add --renormalize 失败：%s" % (r.stderr or "")[:200])
-        return 1
+    # ② renormalize —— 🔴 **只对「有差异且存在」的文件逐个做** ✗
+    #   实测 `git add --renormalize .` 会扫**全仓库** ⇒ 撞上
+    #     `Data/kb/subtitles/*.vtt`（在 index 里但工作区已删）
+    #     ⇒ `fatal: unable to stat ... No such file or directory` ✗
+    #   ⇒ 从 `git diff --numstat` 拿列表，跳过不存在的 ✓
+    import os
+    cand = []
+    for ln in before:
+        parts = ln.split("\t")
+        if len(parts) == 3 and os.path.isfile(os.path.join(ROOT, parts[2])):
+            cand.append(parts[2])
+    print("待 renormalize：%d 个（跳过缺失文件 %d 个）"
+          % (len(cand), len(before) - len(cand)))
+    for f in cand:
+        r = _git("add", "--renormalize", "--", f)
+        if r.returncode != 0:
+            print("❌ %s：%s" % (f, (r.stderr or "")[:150]))
+            return 1
 
     # ③ 看 staged 了什么
     r = _git("diff", "--cached", "--numstat")
