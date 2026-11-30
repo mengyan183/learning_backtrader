@@ -1,0 +1,16 @@
+{
+  "id": "t-20261130-170034-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_export.py",
+    "args": [
+      "--probe"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_export.py\", \"args\": [\"--probe\"], \"stdout\": \"### 探测过滤参数\\n  基准（无过滤）total = 561\\n  notebookGuid           total=101    ✅ 生效\\n  notebookGuids          total=561    ⚠️ 与基准相同（参数被忽略）\\n  filter.notebookGuid    total=561    ⚠️ 与基准相同（参数被忽略）\\n  notebookGuidList       total=561    ⚠️ 与基准相同（参数被忽略）\\n\\n✅ 可用参数：notebookGuid = {'notebookGuid': '3d78c105-d1eb-4f80-a407-221d8cd2c767'}\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-11-30T17:02:17",
+  "finished_at": "2026-11-30T17:02:18",
+  "duration_s": 1.28
+}
