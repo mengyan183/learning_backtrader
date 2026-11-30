@@ -87,8 +87,8 @@ def attribution_table(prices, symbol=None):
         if len(joined) < 200:
             continue
         out = decompose(
-            joined["und"].pct_change().dropna(),
-            joined["lev"].pct_change().dropna(),
+            joined["und"].ffill().pct_change(fill_method=None).dropna(),
+            joined["lev"].ffill().pct_change(fill_method=None).dropna(),
             n=config.LEVERAGE_RATIO[lev],
         )
         rows.append({

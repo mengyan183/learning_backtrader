@@ -287,7 +287,7 @@ def _compute_f012(root, pd):
 
     v, v3 = _close("vix.csv"), _close("vix3m.csv")
     ratio = (v / v3).dropna()
-    chg = ratio.pct_change(5).dropna()          # N=5（2026-11-02 定版）
+    chg = ratio.ffill().pct_change(5, fill_method=None).dropna()          # N=5（2026-11-02 定版）
     sdf = chg.rename("f012").reset_index()
     sdf.columns = ["date", "f012"]
     sdf["date"] = sdf["date"].astype(str).str[:10]

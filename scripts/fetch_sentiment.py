@@ -105,7 +105,8 @@ def build_sentiment():
     import pandas as pd
     vix = pd.read_csv(RAW / "vix_history.csv", parse_dates=["date"])
     vix["date"] = vix["date"].dt.date  # 统一 date 对象（与 funding/putcall 对齐）
-    vix["vix_chg"] = vix["vix"].pct_change() * 100
+    vix["vix_chg"] = (
+        vix["vix"].ffill().pct_change(fill_method=None) * 100)
     fr = pd.read_csv(RAW / "funding_rate.csv", parse_dates=["date"]) if (RAW / "funding_rate.csv").exists() else None
     if fr is not None:
         fr["date"] = fr["date"].dt.date

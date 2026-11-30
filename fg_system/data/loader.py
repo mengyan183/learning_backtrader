@@ -134,7 +134,7 @@ def check_split_anomalies(df):
         if lev_s.empty or und_s.empty:
             problems.append("%s/%s: 价格序列缺失，无法做拆股偏离检测" % (lev, und))
             continue
-        lev_r = lev_s.pct_change()
+        lev_r = lev_s.ffill().pct_change(fill_method=None)
         und_r = und_s.reindex(lev_r.index).pct_change(fill_method=None)
 
         # ① 先识别拆股日 ✓（标的收益 ≈ 1/N - 1 ✗）
@@ -187,7 +187,7 @@ def health_report(df):
     lines = []
     for sym in sorted(df["symbol"].unique()):
         s = df[df["symbol"] == sym].sort_values("date")
-        r = s["close"].pct_change()
+        r = s["close"].ffill().pct_change(fill_method=None)
         worst = r.abs().idxmax() if r.notna().any() else None
         lines.append(
             {
