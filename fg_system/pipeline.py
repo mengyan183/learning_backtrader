@@ -135,6 +135,16 @@ def run(raw_dir=None, write=True, shift_inputs=0):
 
     out = pd.DataFrame(rows).set_index("date").sort_index()
 
+    # 🔴 2026-11-30：**保留未 shift 的原始信号** ✓
+    #   事故：简报显示 `贪恐 26.7 [zone 1] · 目标仓位 51.7%` ✗
+    #     而 `51.7% = 45%(zone 0) + 6.7%(1批弹药)` ⇒ 那是 **zone 0** 的 target ✗
+    #     根因：下面这行 `shift(1)` 是为**回测**做的（T 日开盘执行 T-1 信号），
+    #       但**展示端**也读同一列 ⇒ 继承了 1 天时滞 ✗
+    #     实测后果：11-27 起贪恐已跨到 zone 1（应 40.45%），简报仍显示 51.7%
+    #       ⇒ 偏离被低估 **11.2pp**（8.3pp vs 实际 19.55pp）✗
+    #   ⇒ 两列并存：`target_position`（shift 后，回测用）+
+    #     `target_position_raw`（原始，**展示用**）✓
+    out["target_position_raw"] = out["target_position"]
     # §10.3：喂给 backtrader 前整体 shift(1)——T 日开盘执行 T-1 收盘信号
     out["target_position"] = out["target_position"].shift(1)
     out["warmup"] = out["fg_index"].isna()
