@@ -94,8 +94,12 @@ def _kill_tree(proc):
         pass
 
 
-def run(limit, cmd):
-    """跑 `cmd`，最多 `limit` 秒。返回退出码（超时 124）。"""
+def run(limit, cmd, record=True):
+    """跑 `cmd`，最多 `limit` 秒。返回退出码（超时 124）。
+
+    `record=False` ⇒ **不记台账** ✓（2026-11-30：给 `--retry` 用 ——
+    中间那次失败不该进 `daily_failures.jsonl`，否则告警会翻倍 ✗）
+    """
     t0 = time.time()
     try:
         proc = subprocess.Popen(cmd, start_new_session=True)
@@ -108,23 +112,42 @@ def run(limit, cmd):
         _kill_tree(proc)
         print("[guard] ⏱ %s 超过 %g 秒 ⇒ 已强杀（rc=124）"
               % (_label(cmd), limit), file=sys.stderr)
-        _record_failure(124, cmd, time.time() - t0, timeout=True)
+        if record:
+            _record_failure(124, cmd, time.time() - t0, timeout=True)
         return 124
     secs = time.time() - t0
     print("[guard] %s rc=%d %.1fs" % (_label(cmd), rc, secs))
     # 🔴 2026-11-03：**非 0 退出就记台账** ✓ —— 原来只打印一行 ✗
     #    而 `prices.csv` 断流 22 天正是「每天 rc≠0 但没人看」✗
     if rc != 0:
-        print("[guard] ⚠️ %s **失败** rc=%d（已记入 daily_failures.jsonl）"
-              % (_label(cmd), rc), file=sys.stderr)
-        _record_failure(rc, cmd, secs)
+        if record:
+            print("[guard] ⚠️ %s **失败** rc=%d（已记入 daily_failures.jsonl）"
+                  % (_label(cmd), rc), file=sys.stderr)
+            _record_failure(rc, cmd, secs)
+        else:
+            print("[guard] ⚠️ %s 失败 rc=%d（**将重试**，暂不记台账）"
+                  % (_label(cmd), rc), file=sys.stderr)
     return rc
 
 
 def main(argv=None):
     argv = list(sys.argv if argv is None else argv)
+    # 🔴 2026-11-30：**`--retry N`** ✓ —— 偶发失败重试，只在最终失败时记台账
+    #   动机：`evolve_review.py` 11-29 那次 rc=1（180s，600s 超时内 ⇒ 脚本自己退）
+    #     而 11-30 同样命令 rc=0（57.3s）⇒ **偶发**（走本地 hermes LLM）✗
+    #   ⇒ 对这类「偶发」步骤给一次重试，避免每天一条假告警 ✓
+    #   ⚠️ 只给**幂等**的步骤用 ✗ —— 有副作用的（抓取写盘）重试可能重复写 ✗
+    _retry = 0
+    if len(argv) > 3 and argv[1] == "--retry":
+        try:
+            _retry = max(int(argv[2]), 0)
+        except ValueError:
+            print("[guard] --retry 必须是整数：%r" % argv[2], file=sys.stderr)
+            return 2
+        argv = [argv[0]] + argv[3:]
     if len(argv) < 3:
-        print("用法: run_guarded.py <秒> <命令> [参数...]", file=sys.stderr)
+        print("用法: run_guarded.py [--retry N] <秒> <命令> [参数...]",
+              file=sys.stderr)
         return 2
     try:
         limit = float(argv[1])
@@ -134,7 +157,18 @@ def main(argv=None):
     if limit <= 0:
         print("[guard] 超时必须 > 0：%r" % argv[1], file=sys.stderr)
         return 2
-    return run(limit, argv[2:])
+    rc = 1
+    for _i in range(_retry + 1):
+        rc = run(limit, argv[2:], record=(_i == _retry))
+        if rc == 0:
+            if _i:
+                print("[guard] ✅ 第 %d 次重试成功 ✓" % _i)
+            return 0
+        if _i < _retry:
+            print("[guard] 第 %d 次失败 ⇒ 10 秒后重试（还剩 %d 次）"
+                  % (_i + 1, _retry - _i), file=sys.stderr)
+            time.sleep(10)
+    return rc
 
 
 if __name__ == "__main__":
