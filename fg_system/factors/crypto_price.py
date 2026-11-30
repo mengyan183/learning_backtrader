@@ -28,10 +28,25 @@ class CryptoPriceFactor(Factor):
         btc = wide[BTC_COLUMN]
         w = config.RANK_WINDOW
 
-        mom = (rolling_pct(btc.pct_change(20), w)
-               + rolling_pct(btc.pct_change(60), w)) / 2.0      # 正向
+        # 🔴 2026-11-30：**消除 `pct_change` 的 FutureWarning** ✗
+        #   pandas 2.3 起废弃的是「`fill_method` 非 None」**本身** ✗
+        #     （不只是「默认值将改」）—— 实测显式写 `fill_method="pad"`
+        #     **照样警告**：
+        #       `The 'fill_method' keyword being not None and the 'limit'
+        #        keyword in Series.pct_change are deprecated`
+        #   ⇒ 唯一无警告写法是 `fill_method=None` ✓
+        #   ⚠️ 但 `None` 会**保留 NaN**，与原来的 pad 结果**不同** ✗
+        #      （有缺失日时差异明显）✗
+        #   ⇒ **先 `ffill()` 再 `pct_change(fill_method=None)`** ✓
+        #      —— 与原来的 `pct_change()`（内部先 pad）**行为完全等价** ✓
+        #   ⚠️ 改完必须验证：用 `-W error::FutureWarning` 跑一遍，
+        #      确认无警告且输出长度不变 ✓
+        _btc = btc.ffill()
+        mom = (rolling_pct(_btc.pct_change(20, fill_method=None), w)
+               + rolling_pct(_btc.pct_change(60, fill_method=None), w)) / 2.0
         strength = rolling_pct(rsi(btc), w)                     # 正向
         dd = 1.0 - rolling_pct(drawdown_52w(btc), w)            # 反转
-        vol = btc.pct_change().rolling(20).std() * np.sqrt(252)
+        vol = (_btc.pct_change(fill_method=None)
+               .rolling(20).std() * np.sqrt(252))
         calm = 1.0 - rolling_pct(vol, w)                        # 反转
         return (mom + strength + dd + calm) / 4.0
