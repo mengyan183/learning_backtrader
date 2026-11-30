@@ -30,7 +30,7 @@ def track_metrics(prices, symbol, track=TRACK_SYNTHETIC):
     if s.empty:
         return {"track": track, "symbol": symbol, "annual_return": float("nan"),
                 "max_drawdown": float("nan")}
-    m = performance_metrics(s.pct_change().dropna())
+    m = performance_metrics(s.ffill().pct_change(fill_method=None).dropna())
     m["track"] = track
     m["symbol"] = symbol
     return m
@@ -48,7 +48,7 @@ def evaluate_symbol(prices, symbol, track=TRACK_SYNTHETIC):
 def cross_market_correlation(us_close, crypto_close, min_points=60):
     """两市场日收益相关性（设计文档 §12 风险 8）。"""
     joined = pd.concat(
-        [us_close.pct_change().rename("us"), crypto_close.pct_change().rename("cr")],
+        [us_close.ffill().pct_change(fill_method=None).rename("us"), crypto_close.ffill().pct_change(fill_method=None).rename("cr")],
         axis=1).dropna()
     if len(joined) < min_points:
         return float("nan")
@@ -62,7 +62,7 @@ def crisis_correlation(us_close, crypto_close, threshold=0.7, window=60):
     一个市场崩盘会同时拖累另一个的仓位。
     """
     joined = pd.concat(
-        [us_close.pct_change().rename("us"), crypto_close.pct_change().rename("cr")],
+        [us_close.ffill().pct_change(fill_method=None).rename("us"), crypto_close.ffill().pct_change(fill_method=None).rename("cr")],
         axis=1).dropna()
     if len(joined) < window:
         return {"correlation": float("nan"), "warning": False,
@@ -95,7 +95,7 @@ def layer_contribution(prices):
             s = _price_series(prices, sym)
             if s.empty:
                 continue
-            m = performance_metrics(s.pct_change().dropna())
+            m = performance_metrics(s.ffill().pct_change(fill_method=None).dropna())
             rows.append({
                 "layer": layer, "symbol": sym,
                 "annual_return": m["annual_return"],

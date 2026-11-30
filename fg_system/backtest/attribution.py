@@ -61,7 +61,7 @@ def _path_return(targets, prices):
     归因的目的是**比较两条路径的差异**，不是模拟真实撮合；用同一套简化口径
     比较才公平（撮合成本在两条路径上相同，会在差分中抵消）。
     """
-    ret = prices.pct_change().fillna(0.0)
+    ret = prices.ffill().pct_change(fill_method=None).fillna(0.0)
     pos = targets.shift(1).fillna(0.0)     # T 日仓位在 T 日生效需再 shift
     strat_ret = pos * ret
     return float((1.0 + strat_ret).prod() - 1.0)
@@ -91,7 +91,7 @@ def max_drawdown_table(features, prices):
     prices = prices.reindex(features.index)
 
     def _mdd(targets):
-        ret = prices.pct_change().fillna(0.0)
+        ret = prices.ffill().pct_change(fill_method=None).fillna(0.0)
         pos = targets.shift(1).fillna(0.0)
         cum = (1.0 + pos * ret).cumprod()
         return float((cum / cum.cummax() - 1.0).min())

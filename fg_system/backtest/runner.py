@@ -107,13 +107,13 @@ def run_single(features, symbol, strategy_cls=RecordingStrategy):
     returns = None
     if hasattr(strat, "equity_curve"):
         curve = strat.equity_curve()
-        returns = curve.pct_change().dropna()
+        returns = curve.ffill().pct_change(fill_method=None).dropna()
     return strat, returns
 
 
 def buy_and_hold_returns(prices, symbol):
     s = prices[prices["symbol"] == symbol].set_index("date")["close"].sort_index()
-    return s.pct_change().dropna()
+    return s.ffill().pct_change(fill_method=None).dropna()
 
 
 def report(features_path=None, prices_path=None):
@@ -132,7 +132,7 @@ def report(features_path=None, prices_path=None):
         strat, returns = run_single(f, symbol)
         bh = None
         if len(p):
-            bh = p["close"].pct_change().dropna()
+            bh = p["close"].ffill().pct_change(fill_method=None).dropna()
         out[symbol] = {
             "strategy": strat,
             "returns": returns,
