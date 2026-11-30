@@ -1,0 +1,20 @@
+{
+  "id": "t-20261130-201156-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_fetch_detail.py",
+    "args": [
+      "--apply",
+      "--notebook",
+      "微信",
+      "--limit",
+      "1"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_fetch_detail.py\", \"args\": [\"--apply\", \"--notebook\", \"微信\", \"--limit\", \"1\"], \"stdout\": \"### 微信：共 101 条，已完成 0，本次待取 1（--limit 1）\\n  [  1/  1] ✅ content 1266 字 | title '转给经常失眠的朋友'\\n\\n✅ 微信：成功 1 / 失败 0 ⇒ /Users/xingguo/learning_backtrader/Data/yinxiang/微信.full.jsonl\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-11-30T20:12:56",
+  "finished_at": "2026-11-30T20:12:56",
+  "duration_s": 0.56
+}
