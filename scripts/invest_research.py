@@ -376,11 +376,11 @@ def build_snapshot():
                     r["px_source"] = "%s实时" % _src
             else:
                 r["last_close"] = float(r["price"])
-                r["px_source"] = "positions快照"
+                r["px_source"] = "快照价"
         elif r["price"]:
             # 美股标的：positions 快照价（与 qty/cost 同源同刻，简报自洽优先）
             r["last_close"] = float(r["price"])
-            r["px_source"] = "positions快照"
+            r["px_source"] = "快照价"
         elif sym in price_map:
             r["last_close"] = float(price_map[sym])
             r["px_source"] = "prices.csv"
@@ -1566,7 +1566,17 @@ def build_snapshot_lines(snap):
                         else "市值背离 ⇒ 拆分/合并")
                 _note = ("\n  ↳ 较 %s 价格 %+.0f%%、市值 %+.0f%% ⇒ **%s**"
                          % (_pv[0], _dpx, _dmv, _why))
-        out.append(f"{flag} {r['symbol']} {r['name']} · 成本 {r['cost']} · 现价 {r['last_close'] or '—'} · 浮盈亏 {pnl}{_note}")
+        # 🔴 2026-11-30：**必须标价格来源** ✗
+        #   实测：11-29 与 11-30 两份简报，`YINN 现价 19.96` 两天一样、
+        #     `BTC 现价 59236.75 → 59445.69` 却变了 ✗
+        #   原因（`_build_rows` 注释）：**只有 BTC 走 `realtime_state` 实时价**，
+        #     美股标的走 `positions.csv` 快照价 ✗
+        #   ⇒ 口径不同是**有意设计**（OKX 有常驻服务、美股只在 05:30 快照）✓
+        #   ⇒ 但 `px_source` 字段**算了 6 处却从没渲染** ✗ ⇒ 读者看不出差异 ✗
+        #   ⇒ 在现价后标出来，让「实时 vs 快照」自证 ✓
+        _psrc = r.get("px_source")
+        _psrc_tag = ("（%s）" % _psrc) if _psrc else ""
+        out.append(f"{flag} {r['symbol']} {r['name']} · 成本 {r['cost']} · 现价 {r['last_close'] or '—'}{_psrc_tag} · 浮盈亏 {pnl}{_note}")
     out.append(f"账户净值: " + " / ".join(f"{k} {v}" for k, v in (snap.get('accounts') or {}).items()))
     # 🔴 2026-10-31 用户裁定：**账户明细进简报正文** ✓ ——
     # 原来只在 `snapshot_text`（喂 LLM 的）里给，正文看不到 ✗
