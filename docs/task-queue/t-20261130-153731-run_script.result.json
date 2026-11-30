@@ -1,0 +1,16 @@
+{
+  "id": "t-20261130-153731-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yinxiang_skill_install.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yinxiang_skill_install.py\", \"args\": [\"--apply\"], \"stdout\": \"=== ① openclaw CLI ===\\n  路径: **未找到**\\n\\n=== ② 现有 skill 目录 ===\\n  ✅ /Users/xingguo/.openclaw/skills（10 项）\\n      _shared\\n      futuapi\\n      github\\n      install-futu-opend\\n      instreet\\n      okx-cex-market\\n      okx-sentiment-tracker\\n      portfolio-qa\\n      proactive-agent\\n      self-improving-agent\\n  ✗ /Users/xingguo/.openclaw/skill（不存在）\\n  ✗ /Users/xingguo/.config/openclaw/skills（不存在）\\n\\n=== ③ 三个 agent 是否在位 ===\\n  openclaw   **未找到**\\n  hermes     **未找到**\\n  dsh        **未找到**\\n\\n============================================================\\n\\n  CLI 装法失败/不可用 ⇒ 退回 zip 下载\\n\\n=== ⑤ 退回：下载 zip ===\\n  下载: https://cdn.yinxiang.com/ai/yinxiang-skill-v1.0.4.zip\\n  大小: 35103 字节\\n  解压到: /Users/xingguo/.openclaw/skills\\n  ✅ 完成；目录内容：\\n      _shared\\n      futuapi\\n      github\\n      install-futu-opend\\n      instreet\\n      okx-cex-market\\n      okx-sentiment-tracker\\n      portfolio-qa\\n      proactive-agent\\n      self-improving-agent\\n      yinxiang-skill\\n\\n✅ 安装完成\\n  下一步：到印象笔记官方页面生成 AuthToken ⇒ 发给 Agent 完成授权\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-11-30T15:38:27",
+  "finished_at": "2026-11-30T15:38:27",
+  "duration_s": 0.38
+}
