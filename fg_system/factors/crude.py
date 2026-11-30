@@ -37,7 +37,7 @@ def crude_vol(close, window=20):
     s = _as_series(close)
     if s.empty:
         return pd.Series([], dtype="float64")
-    ret = s.astype("float64").pct_change()
+    ret = s.astype("float64").ffill().pct_change(fill_method=None)
     return ret.rolling(window).std() * np.sqrt(252.0)
 
 
@@ -51,8 +51,8 @@ def crude_equity_corr(crude_close, equity_close, window=60):
     b = _as_series(equity_close)
     if a.empty or b.empty:
         return pd.Series([], dtype="float64")
-    ra = a.astype("float64").pct_change()
-    rb = b.astype("float64").pct_change()
+    ra = a.astype("float64").ffill().pct_change(fill_method=None)
+    rb = b.astype("float64").ffill().pct_change(fill_method=None)
     df = pd.concat([ra.rename("c"), rb.rename("e")], axis=1).dropna()
     if len(df) < window:
         # 数据不足：返回与该交集同索引的全 NaN 序列（不崩、可解释）

@@ -56,7 +56,7 @@ def load_candidates(path=None):
 def _returns(close):
     """日简单收益率 ✓（去掉首行 NaN ✓）。"""
     s = pd.Series(close).astype(float).sort_index()
-    return s.pct_change().dropna()
+    return s.ffill().pct_change(fill_method=None).dropna()
 
 
 def _beta_range(beta):

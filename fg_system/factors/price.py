@@ -54,10 +54,15 @@ class PriceFactor(Factor):
         w = config.RANK_WINDOW
 
         # 动量子项含 20 日与 60 日两部分（§5.2 F3）
-        mom = (rolling_pct(qqq.pct_change(20), w)
-               + rolling_pct(qqq.pct_change(60), w)) / 2.0             # 正向
+        # 🔴 2026-11-30：`pct_change` 显式化（同 `crypto_price.py` 的改法）✗
+        #   pandas 2.3 废弃「`fill_method` 非 None」本身 ⇒ 显式 "pad" 也警告 ✗
+        #   ⇒ `ffill()` + `fill_method=None` = 旧行为，且无警告 ✓
+        _q = qqq.ffill()
+        mom = (rolling_pct(_q.pct_change(20, fill_method=None), w)
+               + rolling_pct(_q.pct_change(60, fill_method=None), w)) / 2.0  # 正向
         strength = rolling_pct(rsi(qqq), w)                            # 正向
         dd = 1.0 - rolling_pct(drawdown_52w(qqq), w)                   # 反转
-        vol = qqq.pct_change().rolling(20).std() * np.sqrt(252)
+        vol = (_q.pct_change(fill_method=None)
+               .rolling(20).std() * np.sqrt(252))
         calm = 1.0 - rolling_pct(vol, w)                               # 反转
         return (mom + strength + dd + calm) / 4.0

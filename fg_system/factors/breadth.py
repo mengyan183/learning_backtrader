@@ -26,8 +26,8 @@ class BreadthFactor(Factor):
         qqq = wide[("QQQ", "close")]
         w = config.RANK_WINDOW
 
-        equal_vs_cap = rolling_pct((rsp / spy).pct_change(60), w)
-        growth_vs_cap = rolling_pct((qqq / spy).pct_change(60), w)
+        equal_vs_cap = rolling_pct((rsp / spy).ffill().pct_change(60, fill_method=None), w)
+        growth_vs_cap = rolling_pct((qqq / spy).ffill().pct_change(60, fill_method=None), w)
 
         above = None
         for sym in config.BREADTH_SYMBOLS:

@@ -13,7 +13,7 @@ class VixFactor(Factor):
 
     def raw(self, wide):
         vix = wide[("VIX", "close")]
-        chg5 = vix.pct_change(5)
+        chg5 = vix.ffill().pct_change(5, fill_method=None)
         level_pct = rolling_pct(vix, config.RANK_WINDOW)
         chg_pct = rolling_pct(chg5, config.RANK_WINDOW)
         composite = 0.7 * level_pct + 0.3 * chg_pct
