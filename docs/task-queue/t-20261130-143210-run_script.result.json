@@ -1,0 +1,16 @@
+{
+  "id": "t-20261130-143210-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "normalize_eol.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "failed",
+  "rc": 1,
+  "output": "{\"ok\": false, \"rc\": 1, \"script\": \"normalize_eol.py\", \"args\": [\"--apply\"], \"stdout\": \"index 里是 CRLF、但要求 LF 的文件：42 个\\n  fg_system/__init__.py\\n  fg_system/audit.py\\n  fg_system/backtest/__init__.py\\n  fg_system/backtest/feed.py\\n  fg_system/backtest/strategy.py\\n  fg_system/dashboard/__init__.py\\n  fg_system/dashboard/pwa.py\\n  fg_system/data/__init__.py\\n  fg_system/data/shoutu.py\\n  fg_system/evolution.py\\n  fg_system/factors/__init__.py\\n  fg_system/factors/screening.py\\n  mobile/patch_repos.py\\n  scripts/bootstrap_data.py\\n  scripts/check_deploy_set.py\\n  scripts/compare_shoutu.py\\n  scripts/portfolio_check.py\\n  scripts/serve_dashboard.py\\n  tests/__init__.py\\n  tests/backtest/__init__.py\\n  tests/backtest/test_crypto_runner.py\\n  tests/backtest/test_runner.py\\n  tests/backtest/test_strategy.py\\n  tests/company_sync_test.py\\n  tests/dashboard/__init__.py\\n  tests/dashboard/test_report_crypto.py\\n  tests/data/__init__.py\\n  tests/data/test_fetch_throttle.py\\n  tests/data/test_loader.py\\n  tests/data/test_loader_shoutu.py\\n  tests/factors/__init__.py\\n  tests/factors/test_base.py\\n  tests/factors/test_breadth.py\\n  tests/factors/test_price.py\\n  tests/factors/test_screening.py\\n  tests/factors/test_term.py\\n  tests/factors/test_vix.py\\n  tests/signal/test_portfolio.py\\n  tests/test_audit.py\\n  tests/test_bootstrap_data.py\\n  tests/test_check_deploy_set.py\\n  tests/test_console_encoding.py\\n\\nstaged 42 个文件\\n\\n✅ 已提交：[main c3aa6f9] chore: 按 .gitattributes 规范行尾为 LF（42 个）\\n⚠️ push 失败：gh auth git-credential get: gh: command not found\\nfatal: could not read Username for 'https://github.com': Device not configured\\n\\n   提交已在本地 ✓ 下次 push 会带上 ✓\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-11-30T14:33:12",
+  "finished_at": "2026-11-30T14:33:17",
+  "duration_s": 5.34
+}
