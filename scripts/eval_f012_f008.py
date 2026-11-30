@@ -63,7 +63,7 @@ def main(argv=None):
 
     # ---------- F-012：滚动变化率，扫 N=5 / 20 ----------
     for n in (5, 20):
-        sig = term.pct_change(n).dropna()
+        sig = term.ffill().pct_change(n, fill_method=None).dropna()
         j = sig.reindex(spy.index).dropna()
         if len(j) < 300:
             print("## F-012（N=%d）—— ✗ 样本 %d 太少" % (n, len(j)))

@@ -145,7 +145,7 @@ def run_probe(factor: str, symbol: str, direction: str, oos_start: str = OOS_STA
     # 方向：positive=高分看多（rank 直接映射仓位）；negative=高分看空（1-rank）
     base = df["rank"] if direction == "positive" else 1.0 - df["rank"]
     df["pos"] = (0.2 + 0.8 * base).clip(0.2, 1.0)
-    df["ret"] = df["close"].pct_change()
+    df["ret"] = df["close"].ffill().pct_change(fill_method=None)
     # T 信号 → T+1 生效；换仓成本按 |Δpos| * 单边成本
     df["pos_prev"] = df["pos"].shift(1)
     df["cost"] = df["pos"].diff().abs().fillna(0.0) * COST

@@ -79,7 +79,7 @@ def _run(close, pos, ratio, start=None, end=None):
     """按 `仓位 = 1 − pos×ratio` 回测 ✓。"""
     px = close.loc[start:end] if start or end else close
     p = pos.reindex(px.index).ffill()
-    r = px.pct_change()
+    r = px.ffill().pct_change(fill_method=None)
     # T 信号 → T+1 生效 ✓
     w = (1.0 - p * ratio).clip(0.0, 1.0).shift(1)
     turn = w.diff().abs().fillna(0.0)

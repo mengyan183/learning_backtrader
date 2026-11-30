@@ -103,7 +103,7 @@ def main(argv=None):
             pc0 = _close("putcall.csv", "total_ratio")
         except Exception:                   # noqa: BLE001
             pc0 = None
-        cols = {"f012_term": term.pct_change(5).reindex(spy.index)}
+        cols = {"f012_term": term.ffill().pct_change(5, fill_method=None).reindex(spy.index)}
         if pc0 is not None:
             # F-020：`P/C > 1.2` 的二进制 ✓（逆向 ⇒ 高=看多，故取「触发=1」）
             cols["f020_pc"] = (pc0.reindex(spy.index) > 1.2).astype(float)
@@ -114,7 +114,7 @@ def main(argv=None):
     print("|---|---|---|---|---|---|---|")
     best = None
     for n in (3, 5, 10, 20, 40):
-        sig = term.pct_change(n).dropna().reindex(spy.index).dropna()
+        sig = term.ffill().pct_change(n, fill_method=None).dropna().reindex(spy.index).dropna()
         if len(sig) < 300:
             continue
         rep = fproto.screen_report(

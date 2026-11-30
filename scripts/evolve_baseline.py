@@ -68,7 +68,7 @@ def build_symbol(features_all, prices, symbol):
     p = prices[prices["symbol"] == symbol].set_index("date").sort_index()
     f = f.join(p[["open", "high", "low", "close", "volume"]], how="inner")
     strat, returns = runner.run_single(f, symbol)
-    bh = p["close"].pct_change().dropna() if len(p) else None
+    bh = p["close"].ffill().pct_change(fill_method=None).dropna() if len(p) else None
 
     is_r, oos_r = _split_is_oos(returns)
     out = {
@@ -139,7 +139,7 @@ def build_crypto():
         out["layer_contribution"] = [dict(r) for _, r in lc.iterrows()]
     btc = rep.get("btc_close")
     if btc is not None:
-        s = btc.pct_change().dropna()
+        s = btc.ffill().pct_change(fill_method=None).dropna()
         out["btc_buy_and_hold"] = _metrics_dict(s)
         us = pd.read_csv(config.RAW_DIR + "/prices.csv",
                          parse_dates=["date"])

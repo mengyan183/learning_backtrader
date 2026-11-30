@@ -87,7 +87,7 @@ def _event(sig, close, label):
 
 def _orthogonal(sig, close, label):
     """② 正交性：与 GDX 120 日动量的相关性 + 残差 IC ✓。"""
-    mom = close.pct_change(120)
+    mom = close.ffill().pct_change(120, fill_method=None)
     both = pd.concat([sig.rename("s"), mom.rename("m")], axis=1).dropna()
     if len(both) < 100:
         print("\n### ② 正交性 —— %s：样本不足 ✗" % label)

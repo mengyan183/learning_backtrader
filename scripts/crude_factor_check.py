@@ -110,8 +110,8 @@ def main():
     fed = load_fed_score()
 
     # 对齐油价 × QQQ（QQQ 短，取其窗口）
-    oil_ret = wti.pct_change().dropna()
-    qqq_ret = qqq.pct_change().dropna()
+    oil_ret = wti.ffill().pct_change(fill_method=None).dropna()
+    qqq_ret = qqq.ffill().pct_change(fill_method=None).dropna()
     common = oil_ret.index.intersection(qqq_ret.index)
     oil_c = wti.loc[common]
     qqq_c = qqq.loc[common]

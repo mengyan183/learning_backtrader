@@ -40,8 +40,8 @@ def main():
         if lev_s.empty or und_s.empty:
             out["symbols"][lev] = {"available": False}
             continue
-        und_ret = und_s.pct_change().dropna()
-        lev_ret = lev_s.pct_change().dropna()
+        und_ret = und_s.ffill().pct_change(fill_method=None).dropna()
+        lev_ret = lev_s.ffill().pct_change(fill_method=None).dropna()
         n = config.CRYPTO_LEVERAGE.get(lev, 2)
         dec = leverage.decompose(und_ret, lev_ret, n=n)
         out["symbols"][lev] = {

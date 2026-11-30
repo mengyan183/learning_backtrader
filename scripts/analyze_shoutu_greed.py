@@ -74,7 +74,7 @@ def _forward_return(prices, start, days, p0):
     if j >= len(prices):
         return float("nan")
     seg = prices.iloc[i:j + 1]
-    rets = seg.pct_change().fillna(0.0)
+    rets = seg.ffill().pct_change(fill_method=None).fillna(0.0)
     return float((1.0 + p0 * rets).prod() - 1.0)
 
 
@@ -125,7 +125,7 @@ def analyze_symbol(sym, hist, weights):
             stop = min(pos + horizon, len(s) - 1)
             tgt = _targets(s.iloc[pos:stop + 1]) * p0
             path = shoutu_analysis.replay_exit_path(tgt, p0=p0)
-            rets = px.reindex(tgt.index).pct_change().fillna(0.0)
+            rets = px.reindex(tgt.index).ffill().pct_change(fill_method=None).fillna(0.0)
             rule_cum = float((1.0 + path * rets).prod() - 1.0)
             hold_cum = float((1.0 + p0 * rets).prod() - 1.0)
             return path, hold_cum - rule_cum
@@ -148,7 +148,7 @@ def analyze_symbol(sym, hist, weights):
             j = min(pos + wd, len(s) - 1)
             sub_tgt = _targets(s.iloc[pos:j + 1]) * p0
             sub_path = shoutu_analysis.replay_exit_path(sub_tgt, p0=p0)
-            sub_ret = px.reindex(sub_tgt.index).pct_change().fillna(0.0)
+            sub_ret = px.reindex(sub_tgt.index).ffill().pct_change(fill_method=None).fillna(0.0)
             r_r = float((1.0 + sub_path * sub_ret).prod() - 1.0)
             row["d%d" % wd] = round(r_h - r_r, 4) if r_h == r_h else float("nan")
         rows.append(row)
