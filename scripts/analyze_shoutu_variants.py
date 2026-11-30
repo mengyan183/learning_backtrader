@@ -351,6 +351,12 @@ def main():
     weights = pipeline.risk_weight_series(wide)
     # 研究用宽表：补齐全样本标的的无杠杆底层（**只增列**，不动任何原列）
     sig_wide = pipeline.signal_wide(wide)
+    # 🔴 2026-11-25 方案 C：**产出校验**（不看 rc，看数据新鲜度）✓
+    #   本脚本的「全样本 / 近窗」稳健性结论都基于 `shoutu_history.csv` ✗
+    #   而该文件已停更（服务端 `data: []`）⇒ 截止日必须打在最前面 ✓
+    _banner, _stale = loader.shoutu_history_banner()
+    print(_banner)
+
     hist = loader.load_shoutu_history()
     # 守猪待兔**宽表**（date × symbol，值 = score）：`us_trigger_index`（keyed）与
     # 高情绪掩码共用同一份 ⇒ 只构造一次。

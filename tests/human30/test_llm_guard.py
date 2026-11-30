@@ -47,5 +47,5 @@ def test_call_llm_default_client_is_hermes_first(monkeypatch):
 
     monkeypatch.setattr(llm, "_post_json", boom)
     with pytest.raises(Exception):
-        llm.call_llm("hi", client=None, allow_nvidia=False)
+        llm.call_llm("hi", client=None)
     assert called, "未尝试 Hermes"
