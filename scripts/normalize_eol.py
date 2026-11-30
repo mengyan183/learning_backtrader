@@ -3,21 +3,22 @@
 """把仓库里的 CRLF 文件规范化为 LF（2026-11-30）。
 
 【为什么】
-  `.gitattributes` 写了 `*.py text eol=lf`，但仓库里有 **38 个文件存的是 CRLF**
+  `.gitattributes` 写了 `*.py text eol=lf`，但仓库里有文件**存的是 CRLF**
   （历史遗留，早于 `.gitattributes`）✗
-  ⇒ 每次 checkout 都会在工作区与 index 之间产生「全文替换」的假 diff ✗
+
+【关键：怎么找到它们】
+  ❌ `git diff --numstat` —— **不行** ✗
+     Mac 上工作区 == index（都是 CRLF）⇒ 无差异 ⇒ 一个都找不到 ✗
+     （实测第二次任务：扫出 19 个全是 `Data/` 运行时产物，`.py` 一个没有）
+  ✅ `git ls-files --eol` —— 直接读 **index 里存的行尾** ✓
+     筛 `i/crlf` 且 `attr` 要求 `eol=lf` 的 ⇒ 那些才是该转的 ✓
 
 【做什么】
-  ① `git add --renormalize .` ⇒ 按 `.gitattributes` 重写 index 里的行尾 ✓
-  ② **安全阀**：staged 的每个文件必须「增删行数相等」（= 纯行尾差异）✗
-     任何一个不满足 ⇒ **整体中止**，不做任何提交 ✓
-  ③ 全满足 ⇒ `git commit` + `git push origin HEAD:main` ✓
-
-【为什么要有安全阀】
-  `git add --renormalize .` 会扫**全仓库** ✗
-  若此刻工作区恰好有别的未提交改动（比如 `Data/*.csv` 被每日链改过）
-  ⇒ 会被一起 `add` 进去 ⇒ **误提交运行时数据** ✗
-  ⇒ 用「增删对称」筛：纯行尾差异必然对称，内容改动几乎不可能对称 ✓
+  ① `git ls-files --eol` 找出 `i/crlf` + `attr eol=lf` 的文件
+  ② 逐个 `git add --renormalize -- <file>`
+  ③ **安全阀**：staged 的每个文件必须「增删行数相等」（纯行尾差异）✗
+     任一不满足 ⇒ `git reset` 整体中止 ✓
+  ④ 全满足 ⇒ commit + push ✓
 
 【退出码】
   0 = 成功（含「无需改动」）；2 = 安全阀拦截；1 = 其他失败
@@ -27,8 +28,11 @@ from __future__ import annotations
 import subprocess
 import sys
 
-ROOT = "/Users/xingguo/learning_backtrader"
-MSG = "chore: 按 .gitattributes 规范行尾为 LF（38 个历史 CRLF 文件）"
+#: 从本文件位置推导仓库根（`scripts/` 的上一级）✓
+#: ⚠️ 别硬编码 `/Users/xingguo/...` ✗ —— 那样 Windows 上跑不了 dry-run ✓
+ROOT = __import__("os").path.dirname(
+    __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+MSG = "chore: 按 .gitattributes 规范行尾为 LF"
 
 
 def _git(*args, timeout=180):
@@ -36,74 +40,84 @@ def _git(*args, timeout=180):
                           capture_output=True, text=True, timeout=timeout)
 
 
+def _crlf_files():
+    """index 里是 CRLF、且 `.gitattributes` 要求 LF 的文件 ✓"""
+    r = _git("ls-files", "--eol")
+    if r.returncode != 0:
+        return None
+    out = []
+    for ln in r.stdout.splitlines():
+        # 形如：`i/crlf  w/crlf  attr/text=auto eol=lf\t<path>`
+        if "\ti/crlf" not in ln and not ln.startswith("i/crlf"):
+            continue
+        if "eol=lf" not in ln:
+            continue
+        parts = ln.split("\t")
+        if len(parts) == 2:
+            out.append(parts[1])
+    return out
+
+
 def main():
     apply = "--apply" in sys.argv
 
-    # ① 先看现在有多少 CRLF 差异
-    r = _git("diff", "--numstat")
-    if r.returncode != 0:
-        print("❌ git diff 失败：%s" % (r.stderr or "")[:200])
+    files = _crlf_files()
+    if files is None:
+        print("❌ git ls-files --eol 失败")
         return 1
-    before = [ln for ln in r.stdout.splitlines() if ln.strip()]
-    print("当前工作区差异：%d 个文件" % len(before))
+    print("index 里是 CRLF、但要求 LF 的文件：%d 个" % len(files))
+    if not files:
+        print("✅ 无需改动")
+        return 0
+    for f in files[:60]:
+        print("  " + f)
+    if len(files) > 60:
+        print("  …（还有 %d 个）" % (len(files) - 60))
 
-    # ② renormalize —— 🔴 **只对「有差异且存在」的文件逐个做** ✗
-    #   实测 `git add --renormalize .` 会扫**全仓库** ⇒ 撞上
-    #     `Data/kb/subtitles/*.vtt`（在 index 里但工作区已删）
-    #     ⇒ `fatal: unable to stat ... No such file or directory` ✗
-    #   ⇒ 从 `git diff --numstat` 拿列表，跳过不存在的 ✓
-    import os
-    cand = []
-    for ln in before:
-        parts = ln.split("\t")
-        if len(parts) == 3 and os.path.isfile(os.path.join(ROOT, parts[2])):
-            cand.append(parts[2])
-    print("待 renormalize：%d 个（跳过缺失文件 %d 个）"
-          % (len(cand), len(before) - len(cand)))
-    for f in cand:
+    # 逐个 renormalize（**不碰**任何未列出的文件）✓
+    for f in files:
         r = _git("add", "--renormalize", "--", f)
         if r.returncode != 0:
             print("❌ %s：%s" % (f, (r.stderr or "")[:150]))
+            _git("reset")
             return 1
 
-    # ③ 看 staged 了什么
+    # 安全阀
     r = _git("diff", "--cached", "--numstat")
-    staged = []
+    staged, bad = [], []
     for ln in r.stdout.splitlines():
         parts = ln.split("\t")
         if len(parts) != 3:
             continue
         a, d, f = parts
-        staged.append((f, a, d))
+        staged.append(f)
+        if not (a.isdigit() and d.isdigit() and a == d and a != "0"):
+            bad.append((f, a, d))
 
-    if not staged:
-        print("✅ 无需改动（index 已全部符合 .gitattributes）")
-        _git("reset")
-        return 0
-
-    print("\nstaged %d 个文件：" % len(staged))
-    bad = []
-    for f, a, d in staged:
-        symmetric = a.isdigit() and d.isdigit() and a == d and a != "0"
-        print("  %-52s +%-6s -%-6s %s"
-              % (f[:52], a, d, "纯行尾 ✓" if symmetric else "⚠️ **非纯行尾**"))
-        if not symmetric:
-            bad.append(f)
-
+    print("\nstaged %d 个文件" % len(staged))
     if bad:
-        print("\n⛔ **安全阀拦截**：%d 个文件不是纯行尾差异 ✗" % len(bad))
-        print("   （说明工作区有内容改动被一起 add 了）")
+        print("⛔ **安全阀拦截**：%d 个不是纯行尾差异 ✗" % len(bad))
+        for f, a, d in bad[:10]:
+            print("   %s +%s -%s" % (f, a, d))
         print("   ⇒ 已 `git reset` 撤销暂存，**没有提交任何东西** ✓")
         _git("reset")
         return 2
 
+    # staged 必须 ⊆ 目标列表（防意外 add）
+    extra = set(staged) - set(files)
+    if extra:
+        print("⛔ **安全阀拦截**：staged 里有 %d 个不在目标列表 ✗" % len(extra))
+        for f in list(extra)[:10]:
+            print("   " + f)
+        _git("reset")
+        return 2
+
     if not apply:
-        print("\n[dry-run] 全部是纯行尾差异 ✓ 加 `--apply` 才会提交并推送 ✓")
+        print("\n[dry-run] 全部合规 ✓ 加 `--apply` 才提交 ✓")
         _git("reset")
         return 0
 
-    # ④ 提交 + 推送
-    r = _git("commit", "-m", MSG)
+    r = _git("commit", "-m", "%s（%d 个）" % (MSG, len(staged)))
     if r.returncode != 0:
         print("❌ commit 失败：%s" % (r.stderr or "")[:300])
         return 1
