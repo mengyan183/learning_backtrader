@@ -41,25 +41,10 @@ PAT = re.compile(r"pct_change\(([^)]*)\)")
 #: 批 4 清 `backtest/*` 3 文件（11 处）✓
 #: ⇒ 现 **44 处 / 18 文件** ✓
 #: 只允许**减少**；减少后请同步下调本表（不要留着占位）✓
+#: 🔴 **债务已清零**（2026-11-30 批 5 完成）✓
+#: 原 90 处 / 38 文件 ⇒ 现 **0** ⇒ 守卫从「棘轮」升级为**零容忍** ✓
+#: 若这里又出现条目，说明回退了某处修复 —— 请**直接改代码**，不要往这里加 ✓
 KNOWN_DEBT = {
-    "scripts/analyze_shoutu_greed.py": 3,
-    "scripts/backtest_ene_reduce.py": 1,
-    "scripts/crude_factor_check.py": 2,
-    "scripts/eval_f012_f008.py": 1,
-    "scripts/eval_f020.py": 2,
-    "scripts/eval_gold_ratio_retest.py": 1,
-    "scripts/evolve_baseline.py": 2,
-    "scripts/evolve_crypto_cost.py": 2,
-    "scripts/factor_backtest_probe.py": 1,
-    "scripts/factor_reduce_probe.py": 1,
-    "scripts/factor_screen_extend.py": 2,
-    "scripts/putcall_factor_check.py": 1,
-    "scripts/screen_factors.py": 7,
-    "scripts/sweep_ene_ratio.py": 1,
-    "scripts/vector_scan_bench.py": 1,
-    "scripts/verify_hypotheses.py": 13,
-    "scripts/vix_factor_diag.py": 1,
-    "scripts/yinn_cost_after.py": 2,
 }
 
 
