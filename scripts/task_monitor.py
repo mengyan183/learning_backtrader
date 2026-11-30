@@ -49,7 +49,13 @@ DATA_CHECKS = [
     ("sentiment",       "Data/raw/sentiment.csv",         "date", 4),
     ("putcall",         "Data/raw/putcall.csv",           "date", 4),
     ("fedwatch",        "Data/raw/fedwatch.csv",          "date", 3),
-    ("kalshi_fed",      "Data/raw/kalshi_fed.csv",        "date", 3),
+    # 🔴 2026-11-30 **已停用** ✗ —— 2026-11-26 用户裁定「kalshi 不加回每日链」✓
+    #   原因：`external-api.kalshi.com` 曾因 ClashX 订阅到期不可达（已恢复），
+    #     但更关键的是**与 CME FedWatch 分歧 95pp**（Kalshi 92% 维持 vs
+    #     CME 98.9% 加息）⇒ 作为兜底源会给出与主源相反的结论 ✗
+    #   ⇒ `kalshi_fed.csv` 冻结在 2026-11-25 ⇒ 保留检查只会每天报「停更」✗
+    #   恢复方式：把 `fetch_kalshi_fed.py` 加回 plist + 解除本注释 ✓
+    # ("kalshi_fed",      "Data/raw/kalshi_fed.csv",        "date", 3),
     ("funding_rate",    "Data/raw/funding_rate.csv",      "date", 3),
     ("shoutu_fng",      "Data/raw/shoutu_fng.csv",        "date", 3),
     # 🔴 2026-11-25 **已停用** ✗ —— 服务端 `stock_emotion/history` 对**全部标的**
