@@ -420,6 +420,18 @@ def build_snapshot():
         _abs = row.get("fg_index_abs")
         _abs = (round(float(_abs), 1)
                 if _abs is not None and _abs == _abs else None)
+        # 🔴 2026-11-30：先算出 target，并**记录是否走了回退** ✓
+        if "target_position_raw" in row.index and pd.notna(
+                row.get("target_position_raw")):
+            _tp_val = row["target_position_raw"]
+            _tp_fb = False
+        else:
+            _tp_val = row["target_position"]
+            _tp_fb = True
+            print("[warn] ⚠️ features.csv 缺 `target_position_raw` 列 ⇒ "
+                  "目标仓位退回 **shift 后的旧口径**（会滞后 1 个交易日 ✗）"
+                  "⇒ 请重跑 `run_pipeline` 生成该列 ✓", file=sys.stderr)
+        snap["_tp_fallback"] = _tp_fb
         snap["fg"] = {
             "date": str(row["date"].date()), "fg_index": round(float(row["fg_index"]), 1),
             "fg_index_abs": _abs,
@@ -430,8 +442,13 @@ def build_snapshot():
             #   实测：`贪恐 26.7 [zone 1] · 目标仓位 51.7%` —— 51.7% 是
             #     `zone 0` 的 target（45% + 6.7% 弹药）⇒ 偏离被低估 11.2pp ✗
             #   ⇒ 优先读 raw；旧 features.csv 没这列时退回（不崩）✓
-            "target_position": row.get("target_position_raw",
-                                       row["target_position"]),
+            # 🔴 2026-11-30 补：**回退必须可见** ✗
+            #   问题：`row.get(raw, old)` 的回退是**静默**的 ⇒
+            #     「修复没生效」与「新值恰好等于旧值」在输出上**长得一模一样** ✗
+            #     （实测 51.7% 在 11-26 是**正确**的 —— 不能靠数字判断 ✗）
+            #   ⇒ ① stderr 打警告（进 `/tmp/fg_daily.log`）✓
+            #      ② `snap["_tp_fallback"]` 标记 ⇒ 脚注里显示 ✓
+            "target_position": _tp_val,
             "drawdown": row["drawdown"], "circuit_breaker": bool(row["circuit_breaker"]),
             # 第 12.49 条：防抖要 `extreme`（极端规则豁免）⇒ 从 features 带出来 ✓
             "extreme": bool(row["extreme"]) if "extreme" in row.index else False,
@@ -3089,6 +3106,14 @@ def _source_footnote(snap):
         "美联储: federalreserve.gov + fedwatch.csv",
         "情绪: vix_history/funding_rate.csv",
     ]
+    # 🔴 2026-11-30：**目标仓位走了回退 ⇒ 脚注必须说** ✗
+    #   `target_position_raw` 缺失时会静默退回 shift 后的旧口径（滞后 1 天）✗
+    #   而「回退生效」与「新值恰好等于旧值」在简报上**一模一样** ✗
+    #   ⇒ 在脚注里显式标出来，让读者知道「这个目标仓位是旧口径」✓
+    if snap.get("_tp_fallback"):
+        parts.append("🔴 **目标仓位=旧口径**（features 缺 "
+                     "`target_position_raw`，滞后 1 交易日）⇒ 偏离被低估 "
+                     "⚠️ 重跑 `run_pipeline` 修复 ✓")
     # 🔴 2026-11-05 用户裁定（方案 B）：**统一在脚注说明时区** ✓
     #    为什么不全篇逐处标注 ✗：
     #      简报里 4 类日期混着两种时区 ✗ 逐处加会显著拉长文本 ✗
