@@ -1,0 +1,16 @@
+{
+  "id": "t-20261201-163336-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "wx_migrate.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"wx_migrate.py\", \"args\": [\"--apply\"], \"stdout\": \"源 yt_trading：3338 块 | 目标 wechat_article：0 块\\n待迁 30 块\\n涉及 8 篇：\\n   · COIN、HOOD、CRCL：链上金融的赚钱能力，到底差在哪里？\\n   · Circle 商业模式深度：从稳定币发行商到数字美元基础设施\\n   · Circle 长期估值 1000 亿美元：底线账与四个增量\\n   · Robinhood Chain 冷启动拆解：Base vs Robinhood Chain\\n   · UBS：数字资产走向主流——稳定币支付/RWA代币化/AI Agent支付\\n   · 伯恩斯坦：CLARITY受阻+FOMC加息——币股重新分层\\n   · 市场周报：AI行情+BTC区间分析+ETF流入\\n   · 市场周报：FOMC交接+超级财报周+BTC底部抬高\\n\\n写入 wechat_article：30 块（复用向量）\\n   wechat_article 现有 30 块\\n\\n删除 yt_trading 里的 30 块\\n   yt_trading 现有 3308 块\\n\\n✅ 完成：源剩余 0 块（应为 0），目标 30 块\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-01T16:35:02",
+  "finished_at": "2026-12-01T16:35:03",
+  "duration_s": 1.24
+}
