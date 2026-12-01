@@ -1,0 +1,9 @@
+{
+  "id": "t-20261201-154528-run_script-2",
+  "action": "run_script",
+  "params": {
+    "script": "yx_list_titles.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-01T15:45:28"
+}
