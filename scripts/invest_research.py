@@ -2947,7 +2947,11 @@ def build_brief_sections(snap, sentiment, attribution, judge, news=None):
                  _AI_ACTION_NOTE + "\n"
                  + (judge or "（裁判未生成，已降级；以风控/归因结论为准）").strip()[:1200]))
     secs.append("hr")
-    secs.append(("🧠 知识库观点佐证 · YouTube 9频道【研究参考】", _kb_brief_text(kb_evidence(snap))))
+    # 🔴 2026-12-01：标题从「YouTube 9频道」改成「字幕+笔记」✗
+    #   `kb_evidence` 现在查 `source="all"` ⇒ 混入了印象笔记 ✗
+    #   若标题仍写「YouTube 9频道」，读者会以为全部来自视频 ✗
+    secs.append(("🧠 知识库观点佐证 · 字幕+印象笔记【研究参考】",
+                 _kb_brief_text(kb_evidence(snap))))
     secs.append("hr")
     secs.append(("📎 数据来源", _source_footnote(snap)))
     return secs
@@ -3164,7 +3168,14 @@ def kb_evidence(snap, n=2):
         # 2026-10-31：片段必须提到该主题的**实体词** ✓
         # （0.602 的「比特币减半科普」语义相似但不是讲持仓逻辑 ✗）
         ents = KB_QUERY_ENTITIES.get(q) or ()
-        for r in search_results(q, n=4):
+        # 🔴 2026-12-01：**`source="all"`** —— 让印象笔记也进佐证 ✓
+        #   印象笔记已入 ChromaDB 集合 `yinxiang`（320 块 / 134 篇）✗
+        #   但 `kb_search` 默认只查 `yt_trading` ⇒ 笔记**永远不出现在简报里** ✗
+        #   ⇒ 这里显式传 `all`（字幕 + 笔记合并按相关度排序）✓
+        #   ⚠️ 只改**本段**（知识库观点佐证）✗
+        #      `kb_context`（863）与告警复用函数（3190）保持 `yt` ✓
+        #      理由：那两处是「给 AI 喂背景」，混入个人笔记会污染归因 ✗
+        for r in search_results(q, n=4, source="all"):
             key = r["title"]
             if key in seen or r["score"] < 0.45:
                 continue
