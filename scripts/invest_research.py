@@ -157,6 +157,38 @@ KB_QUERY_ENTITIES = {
     "bitcoin etf institutional flows": ("bitcoin", "etf", "institutional", "btc"),
 }
 
+#: 🔴 2026-12-01：**中文 query 表** ✗
+#   事故：`KB_SYMBOL_TERMS` 的 query **全是英文** ✗
+#     而印象笔记的 134 篇是**中文** ⇒ 跨语言检索天然吃亏 ✗
+#     实测：简报佐证段「一条笔记都没有」，全是 `wechat_article`（含英文术语）✗
+#   ⇒ 每个 symbol **配一个中文 query**，与英文版**各查一次**再合并 ✓
+#   ⚠️ bge-m3 是多语言模型，中英混检**能工作**，但**同语言匹配分数更高** ✓
+KB_SYMBOL_TERMS_ZH = {
+    "YINN": "中国 大盘股 政策 刺激",
+    "GDXU": "黄金 矿业 实际利率",
+    "CRCG": "稳定币 监管",
+    "CONL": "加密 交易所 财报",
+    "AXTX": "半导体 设备 订单",
+    "TQQQ": "纳斯达克 科技 财报",
+    "SOXL": "半导体 周期",
+    "UPRO": "标普 500 市场 广度",
+    "BTC": "比特币 ETF 机构 资金",
+}
+
+#: 中文 query 的**实体词**（与 `KB_QUERY_ENTITIES` 同结构）✓
+#   ⚠️ 中文不需要 `.lower()`（`str.lower()` 对汉字无影响）✓
+KB_QUERY_ENTITIES_ZH = {
+    "中国 大盘股 政策 刺激": ("中国", "政策", "A股", "人民币", "港股"),
+    "黄金 矿业 实际利率": ("黄金", "矿业", "金价", "白银"),
+    "稳定币 监管": ("稳定币", "监管", "USDC"),
+    "加密 交易所 财报": ("加密", "交易所", "财报", "Coinbase"),
+    "半导体 设备 订单": ("半导体", "设备", "订单", "芯片"),
+    "纳斯达克 科技 财报": ("纳斯达克", "科技", "财报", "美股"),
+    "半导体 周期": ("半导体", "周期", "芯片"),
+    "标普 500 市场 广度": ("标普", "广度", "美股"),
+    "比特币 ETF 机构 资金": ("比特币", "ETF", "机构", "资金"),
+}
+
 #: 阶段日志的写锁 ✓ —— 三个线程并发 append 在 Windows 上会偶发丢行 ✗
 _LOG_LOCK = threading.Lock()
 
@@ -3158,16 +3190,27 @@ def kb_evidence(snap, n=2):
         sym0 = str(r.get("symbol") or "").upper().replace("-USDT", "")
         term = KB_SYMBOL_TERMS.get(sym0)
         if term:
-            queries.append(term)
+            # 🔴 2026-12-01：**带上中文版** ✗
+            #   `queries` 从 `[str]` 改为 `[(sym, en, zh)]` ✗
+            #   理由：笔记是中文，英文 query 跨语言匹配分数低（实测 < 0.576）✗
+            queries.append((sym0, term, KB_SYMBOL_TERMS_ZH.get(sym0, "")))
     # 全都没命中 ⇒ 回退到「杠杆 ETF 风险」这一条（保底，仍与持仓相关 ✓）
     if not queries and pos:
-        queries.append("leveraged etf volatility decay risk")
+        queries.append(("", "leveraged etf volatility decay risk", ""))
     seen, ext, own = set(), [], []
     skip_titles = ("react to", "tiktok", "challenge", "try not to")
-    for q in queries[:3]:
+    # 🔴 2026-12-01：**每个 symbol 中英各查一次** ✗
+    #   实测：英文 query 下笔记 score < 0.576（挤不进前 4），
+    #     而中文 query 能让中文笔记拿到高分 ✓
+    #   ⚠️ 查询次数翻倍（3 symbol × 2 语言 = 6 次）⇒ 约 10s ✗
+    #     但佐证段是「可选增强」，10s 可接受 ✓
+    for _sym, _en, _zh in queries[:3]:
+      for q in (_en, _zh):
+        if not q:
+            continue
         # 2026-10-31：片段必须提到该主题的**实体词** ✓
         # （0.602 的「比特币减半科普」语义相似但不是讲持仓逻辑 ✗）
-        ents = KB_QUERY_ENTITIES.get(q) or ()
+        ents = (KB_QUERY_ENTITIES.get(q) or KB_QUERY_ENTITIES_ZH.get(q) or ())
         # 🔴 2026-12-01：**`source="all"`** —— 让印象笔记也进佐证 ✓
         #   印象笔记已入 ChromaDB 集合 `yinxiang`（320 块 / 134 篇）✗
         #   但 `kb_search` 默认只查 `yt_trading` ⇒ 笔记**永远不出现在简报里** ✗

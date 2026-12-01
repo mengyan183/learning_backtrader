@@ -19,11 +19,18 @@ COLLECTION = "yt_trading"
 #   笔记=「我记过什么」），且元数据 schema 不同（字幕有 video_id/channel，
 #   笔记只有 noteGuid/noteTitle/notebook）✗
 COLLECTION_YX = "yinxiang"
+#: 🔴 2026-12-01：**公众号要点独立集合** ✗
+#   原来 7 篇 `wechat_article`（UBS/伯恩斯坦 等**人工提炼的要点**）
+#   混在 `yt_trading` 里 ✗ ⇒ 和 YouTube 字幕抢位置，且 `--source yt` 会一起返回 ✗
+#   它们**不是字幕**、也**不是印象笔记原文** ⇒ 独立成第三个集合 ✓
+#   ⚠️ 元数据结构与 `yt_trading` 相同（`video_id`/`channel`/`title`/`date`）✓
+COLLECTION_WX = "wechat_article"
 #: `--source` 的取值 → 要查的集合列表 ✓
 SOURCES = {
     "yt": [COLLECTION],
     "yinxiang": [COLLECTION_YX],
-    "all": [COLLECTION, COLLECTION_YX],
+    "wechat": [COLLECTION_WX],
+    "all": [COLLECTION, COLLECTION_WX, COLLECTION_YX],
 }
 OLLAMA_URL = "http://127.0.0.1:11434"
 EMBED_MODEL = "bge-m3"
@@ -150,7 +157,7 @@ if __name__ == "__main__":
     #   但 `kb_search` 原来硬编码 `yt_trading` ⇒ 新集合**检索不到** ✗
     #   ⇒ 加 `--source yt|yinxiang|all`，默认 `yt`（**保持旧行为**）✓
     ap.add_argument("--source", default="yt",
-                    choices=["yt", "yinxiang", "all"],
+                    choices=["yt", "yinxiang", "wechat", "all"],
                     help="yt=YouTube 字幕（默认）/ yinxiang=印象笔记 / "
                          "all=两者合并按相关度排序")
     args = ap.parse_args()
