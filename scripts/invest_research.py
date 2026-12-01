@@ -2947,10 +2947,10 @@ def build_brief_sections(snap, sentiment, attribution, judge, news=None):
                  _AI_ACTION_NOTE + "\n"
                  + (judge or "（裁判未生成，已降级；以风控/归因结论为准）").strip()[:1200]))
     secs.append("hr")
-    # 🔴 2026-12-01：标题从「YouTube 9频道」改成「字幕+笔记」✗
-    #   `kb_evidence` 现在查 `source="all"` ⇒ 混入了印象笔记 ✗
-    #   若标题仍写「YouTube 9频道」，读者会以为全部来自视频 ✗
-    secs.append(("🧠 知识库观点佐证 · 字幕+印象笔记【研究参考】",
+    # 🔴 2026-12-01：标题回到「知识库观点佐证」，**不再承诺单一来源** ✗
+    #   上一版写「字幕+印象笔记」但内容全是字幕 ⇒ **标题与内容不符** ✗
+    #   现在正文分两小节（外部观点 / 自己的记录）⇒ 标题只说明「是佐证」✓
+    secs.append(("🧠 知识库观点佐证【研究参考】",
                  _kb_brief_text(kb_evidence(snap))))
     secs.append("hr")
     secs.append(("📎 数据来源", _source_footnote(snap)))
@@ -3162,7 +3162,7 @@ def kb_evidence(snap, n=2):
     # 全都没命中 ⇒ 回退到「杠杆 ETF 风险」这一条（保底，仍与持仓相关 ✓）
     if not queries and pos:
         queries.append("leveraged etf volatility decay risk")
-    seen, hits = set(), []
+    seen, ext, own = set(), [], []
     skip_titles = ("react to", "tiktok", "challenge", "try not to")
     for q in queries[:3]:
         # 2026-10-31：片段必须提到该主题的**实体词** ✓
@@ -3175,7 +3175,10 @@ def kb_evidence(snap, n=2):
         #   ⚠️ 只改**本段**（知识库观点佐证）✗
         #      `kb_context`（863）与告警复用函数（3190）保持 `yt` ✓
         #      理由：那两处是「给 AI 喂背景」，混入个人笔记会污染归因 ✗
-        for r in search_results(q, n=4, source="all"):
+        # 🔴 2026-12-01：`n=4` → **`n=6`** ✗
+        #   现在要**分两桶**（ext / own）各取 n 条 ⇒ 每桶都要有候选 ✗
+        #   若仍取 4，笔记被 `wechat_article` 挤到第 5-6 位就**永远进不了桶** ✗
+        for r in search_results(q, n=6, source="all"):
             key = r["title"]
             if key in seen or r["score"] < 0.45:
                 continue
@@ -3187,17 +3190,23 @@ def kb_evidence(snap, n=2):
                 if not any(e in blob for e in ents):
                     continue
             seen.add(key)
-            hits.append(r)
-    # 🔴 2026-12-01：**笔记优先（`notebook` 加权）** ✗
-    #   用户裁定：「印象笔记优先于 YouTube 字幕」✓
-    #   理由：笔记是**自己记的**，与持仓/决策的相关性更高 ✗
-    #     字幕是「外部专家观点」，适合补充但不该压过自己的记录 ✓
-    #   ⚠️ 用 **+0.05 bonus** 而不是「无条件置顶」✗
-    #     无条件置顶会让 0.45 的「期货产品」压过 0.90 的深度字幕 ✗
-    #     +0.05 只改变「同等相关度」时的次序 ✓
-    hits.sort(key=lambda x: x["score"] + (0.05 if x.get("kind") == "yx" else 0),
-              reverse=True)
-    return hits[:n] or None
+            # 🔴 2026-12-01：**分两桶，不再合并排序** ✗
+            #   事故：标题改成「字幕+印象笔记」后，佐证段**一条笔记都没有** ✗
+            #   根因（查证后）：**不是权重问题，是语言不匹配** ✗
+            #     `KB_SYMBOL_TERMS` 的 query **全是英文**
+            #       （`"YINN": "china large cap stocks policy stimulus"`）
+            #     而印象笔记 101 篇是**中文** ⇒ 跨语言检索天然吃亏 ✗
+            #     而 `wechat_article` 那 7 篇是**人工提炼的中文要点**，
+            #       含 `BTC/ETF/RWA` 等英文术语 ⇒ 跨语言匹配反而更好 ✗
+            #   ⇒ 「加权 +0.05」补偿不了语言差异（实测笔记 score < 0.576）✗
+            #   ⇒ **分开展示**：外部观点 / 自己的记录，各取 n 条 ✓
+            #     好处：两边都看得到，且读者知道哪个是别人的、哪个是自己的 ✓
+            (own if r.get("kind") == "yx" else ext).append(r)
+    ext.sort(key=lambda x: -x["score"])
+    own.sort(key=lambda x: -x["score"])
+    if not ext and not own:
+        return None
+    return {"ext": ext[:n], "own": own[:n]}
 
 
 def kb_note(query, n=1, max_len=100):
@@ -3243,31 +3252,61 @@ def _llm_tag(url, model):
     return short
 
 
-def _kb_brief_text(hits):
+def _kb_brief_text(ev):
     """佐证节正文（飞书富文本/Markdown 共用，压缩单条 ≤110 字）。
-    片段跳过开头寒暄，从首个完整句子后取信息量部分。"""
-    if not hits:
+
+    🔴 2026-12-01：**分两小节**（`ev` 从 list 改为 dict）✗
+      `{"ext": [...], "own": [...]}`
+      · `ext` = 外部观点（YouTube 字幕 + `wechat_article` 手工要点）
+      · `own` = 自己的记录（印象笔记）
+      理由：`KB_SYMBOL_TERMS` 的 query 是**英文**，而笔记是**中文** ⇒
+        跨语言检索天然吃亏（实测笔记 score < 0.576，挤不进前 4）✗
+        「加权」补偿不了语言差异 ⇒ **分开展示**，各取 n 条 ✓
+      ⚠️ 兼容旧调用：若 `ev` 是 list，当成纯 `ext` 处理（不崩）✓
+    """
+    if isinstance(ev, dict):
+        ext = list(ev.get("ext") or [])
+        own = list(ev.get("own") or [])
+    else:
+        ext, own = list(ev or []), []
+    if not ext and not own:
         return "（知识库不可用或未命中）"
     import re
     # 2026-10-29：**相关度阈值 0.7** ✗ —— 实测 0.607/0.644 命中过两段泛泛的
     # 交易心理（RaynerTeo / ChatWithTraders），与当天持仓毫无关系 ✗ ⇒ 宁缺毋滥 ✓
-    hits = [h for h in hits if float(h.get("score") or 0) >= KB_MIN_SCORE]
-    if not hits:
+    def _fmt(hs):
+        """把一组命中格式化成行；分数不足的丢掉 ✓"""
+        out = []
+        for h in hs:
+            if float(h.get("score") or 0) < KB_MIN_SCORE:
+                continue
+            snip = h["snippet"].replace("\n", " ").strip()
+            # 去掉开头孤立截断词（VTT 切片常以 1-3 字母开头）
+            # ⚠️ 只对 ASCII 开头生效 ⇒ 中文笔记不受影响 ✓
+            snip = re.sub(r"^[A-Za-z]{1,3}\s+", "", snip)
+            # 跳过寒暄，定位首个完整句子边界
+            # ⚠️ 这是**英文**规则（`. ` + 大写字母）⇒ 中文笔记无匹配 ⇒ 原样保留 ✓
+            m = re.search(r"[.!?]\s+[A-Z\"'“]", snip[40:])
+            if m:
+                snip = snip[40 + m.start():]
+            if len(snip) > 110:
+                snip = snip[:110] + "…"
+            date = h["date"] if h["date"] and h["date"] != "NA" else "日期NA"
+            # ⚠️ 笔记的 `date` 是**导入日**（API 无创建时间）⇒ 标「导入」
+            _d = ("导入 %s" % date) if h.get("kind") == "yx" else date
+            out.append(f"【{h['channel']}】《{h['title']}》"
+                       f"（{_d}, 相关度{h['score']}）\n“{snip}”")
+        return out
+
+    ext_l, own_l = _fmt(ext), _fmt(own)
+    if not ext_l and not own_l:
         return "（本次无相关度 ≥ %.1f 的知识库观点）" % KB_MIN_SCORE
-    lines = []
-    for h in hits:
-        snip = h["snippet"].replace("\n", " ").strip()
-        # 去掉开头孤立截断词（VTT 切片常以 1-3 字母开头）
-        snip = re.sub(r"^[A-Za-z]{1,3}\s+", "", snip)
-        # 跳过寒暄，定位首个完整句子边界
-        m = re.search(r"[.!?]\s+[A-Z\"'“]", snip[40:])
-        if m:
-            snip = snip[40 + m.start():]
-        if len(snip) > 110:
-            snip = snip[:110] + "…"
-        date = h["date"] if h["date"] and h["date"] != "NA" else "日期NA"
-        lines.append(f"【{h['channel']}】《{h['title']}》（{date}, 相关度{h['score']}）\n“{snip}”")
-    return "\n\n".join(lines)
+    parts = []
+    if ext_l:
+        parts.append("**外部观点**（字幕 + 公众号要点）\n" + "\n".join(ext_l))
+    if own_l:
+        parts.append("**自己的记录**（印象笔记）\n" + "\n".join(own_l))
+    return "\n\n".join(parts)
 
 
 def _minutes_since(ts):
