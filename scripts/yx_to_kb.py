@@ -45,25 +45,25 @@ SIZE, OVERLAP = 1800, 200
 BATCH = 8
 
 
-#: 🔴 2026-12-01：**短于这个长度的块一律丢弃** ✗
-#   实测入库后 `min 6`（有一条正文只有 6 字，如「银行卡卡号」）✗
-#   ⇒ 这种块在向量检索里只会产生噪声匹配（语义几乎为空）✗
+#: 🔴 2026-12-01：**判据改成「正文非空即收」** ✗
+#   事故：原来用 `MIN_CHARS=20`（按长度判噪声）⇒ 删掉了 10 条
+#     「投资」笔记本的**主题索引**笔记（「教育」12 字 /「美股」7 字 /
+#     「债券」6 字 /「期货产品」13 字…）✗
+#   那 10 条**标题即内容**，是标签式笔记，不是噪声 ✗
+#   ⇒ **长度不是噪声的判据** —— 空才是 ✓
 #   ⚠️ 与 `kb_build.py` 的 `> 60` 不同：那个会把「投资」中位 29 字的笔记全丢 ✗
-#      ⇒ 取 **20**：丢掉纯噪声，保留「期货产品」这类短语笔记 ✓
-MIN_CHARS = 20
-
-
+#   ⚠️ 副作用：正文只有 1-2 个字的块也会进库（实测没有这种）✓
 def chunk_text(text, size=SIZE, overlap=OVERLAP):
-    """与 `kb_build.py` 同参数；但阈值取 `MIN_CHARS=20`（不是 60）✓"""
+    """与 `kb_build.py` 同参数；但**只丢空块**（不按长度过滤）✓"""
     text = (text or "").strip()
-    if len(text) < MIN_CHARS:
-        return []                          # 太短 ⇒ 噪声 ⇒ 丢 ✓
+    if not text:
+        return []                          # 空 ⇒ 丢 ✓
     if len(text) <= size:
         return [text]                      # 短篇整篇一块 ✓
     out = []
     for i in range(0, len(text), size - overlap):
         c = text[i:i + size].strip()
-        if len(c) >= MIN_CHARS:
+        if c:                              # **非空即收** ✓
             out.append(c)
     return out
 
