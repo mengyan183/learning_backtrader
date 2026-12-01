@@ -3188,7 +3188,15 @@ def kb_evidence(snap, n=2):
                     continue
             seen.add(key)
             hits.append(r)
-    hits.sort(key=lambda x: x["score"], reverse=True)
+    # 🔴 2026-12-01：**笔记优先（`notebook` 加权）** ✗
+    #   用户裁定：「印象笔记优先于 YouTube 字幕」✓
+    #   理由：笔记是**自己记的**，与持仓/决策的相关性更高 ✗
+    #     字幕是「外部专家观点」，适合补充但不该压过自己的记录 ✓
+    #   ⚠️ 用 **+0.05 bonus** 而不是「无条件置顶」✗
+    #     无条件置顶会让 0.45 的「期货产品」压过 0.90 的深度字幕 ✗
+    #     +0.05 只改变「同等相关度」时的次序 ✓
+    hits.sort(key=lambda x: x["score"] + (0.05 if x.get("kind") == "yx" else 0),
+              reverse=True)
     return hits[:n] or None
 
 
