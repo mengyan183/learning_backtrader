@@ -774,23 +774,42 @@ def snapshot_text(snap):
 
 # ---------------------------------------------------------------- LLM 调用
 def _chat(url, key, model, system, user, max_tokens=1200, proxy=None,
-          timeout=120, retries=2, reasoning_fallback=True):
+          timeout=120, retries=2, reasoning_fallback=True, temperature=0):
+    """LLM 调用。
+
+    🔴 2026-12-01：**`temperature=0`** ✗
+      事故：同一份数据（11-30）连跑两次简报，
+        裁判评级从「**强烈减仓**」变成「**减仓**」✗
+        而持仓数字几乎没变（YINN −26.77% 一样，BTC −2.90% → −2.72%）✗
+      ⇒ 这是 **LLM 非确定性**，不是市场变化 ✗
+      ⇒ 三段 AI（情绪面/归因/裁判）都该**确定性输出** ✓
+      ⚠️ 某些推理模型（`deepseek-reasoner`）**不支持** `temperature` ✗
+        ⇒ 第 2 次重试起**自动去掉**该字段（见下方 `_b.pop`）✓
+    """
     body = {
         "model": model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "max_tokens": max_tokens,
     }
-    req = urllib.request.Request(
-        url, data=json.dumps(body).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-        method="POST",
-    )
+    if temperature is not None:
+        body["temperature"] = temperature
     if proxy:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
     else:
         opener = urllib.request.build_opener()
     last = None
     for i in range(retries):
+        # 🔴 2026-12-01：第 2 次起**不带 `temperature`** ✗
+        #   防某些推理模型拒收该字段（400 invalid parameter）✗
+        _b = dict(body)
+        if i > 0:
+            _b.pop("temperature", None)
+        req = urllib.request.Request(
+            url, data=json.dumps(_b).encode(),
+            headers={"Authorization": f"Bearer {key}",
+                     "Content-Type": "application/json"},
+            method="POST",
+        )
         try:
             resp = json.loads(opener.open(req, timeout=timeout).read())
             msg = resp["choices"][0]["message"]
@@ -832,7 +851,20 @@ def stage_sentiment(hermes_key, snap):
               #    （41/38/78、40/38/近八成，实际 36.3/34.6/70.9）
               "【数字纪律】快照里标了「**直接引用**」的占比、敞口、集中度，"
               "**必须原样引用** ✗ 禁止自己乘除重算 ✗；"
-              "若某个数字快照里没有，就**不写这个数字** ✓。")
+              "若某个数字快照里没有，就**不写这个数字** ✓。"
+              # 🔴 2026-12-01：**只准提持仓符号** ✗
+              #   实测（11-30 那份）：情绪面写「半导体订单指引看 **SOXL**」
+              #     「利率压制…**黄金矿业**」✗
+              #   而 `SOXL` / `GDXU` 都在**监控池**，**不是持仓** ✗
+              #   简报开头已明写「守猪待兔是**监控池·非持仓**」⇒ 情绪面违反 ✗
+              #   根因：`snapshot_text` 里**确实有**守猪待兔段（含 8 个符号）
+              #     ⇒ 模型读到就当成持仓在分析 ✗
+              #   ⇒ 加**硬约束**：提到非持仓符号即判违规 ✓
+              "【标的纪律】**只准提「持仓明细」里的符号** ✗；"
+              "「守猪待兔 / 监控池」里的符号（如 SOXL、GDXU、TQQQ、"
+              "UPRO、FAS、TMF、TNA 等）**一律不得在正文出现** ✗ ——"
+              "它们**不是持仓**，据此谈催化/风险即**判违规** ✓；"
+              "若某个催化只影响监控池标的，**直接不写** ✓。")
     user = f"以下是今日市场快照：\n{snapshot_text(snap)}\n\n请输出情绪面分析。"
     _u, _m = agent_route("sentiment")
     return _chat(_u, hermes_key, _m, system, user,
