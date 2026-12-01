@@ -45,17 +45,25 @@ SIZE, OVERLAP = 1800, 200
 BATCH = 8
 
 
+#: 🔴 2026-12-01：**短于这个长度的块一律丢弃** ✗
+#   实测入库后 `min 6`（有一条正文只有 6 字，如「银行卡卡号」）✗
+#   ⇒ 这种块在向量检索里只会产生噪声匹配（语义几乎为空）✗
+#   ⚠️ 与 `kb_build.py` 的 `> 60` 不同：那个会把「投资」中位 29 字的笔记全丢 ✗
+#      ⇒ 取 **20**：丢掉纯噪声，保留「期货产品」这类短语笔记 ✓
+MIN_CHARS = 20
+
+
 def chunk_text(text, size=SIZE, overlap=OVERLAP):
-    """与 `kb_build.py` 同参数；但**短文本保留**（不按 60 字过滤）✓"""
+    """与 `kb_build.py` 同参数；但阈值取 `MIN_CHARS=20`（不是 60）✓"""
     text = (text or "").strip()
-    if not text:
-        return []
+    if len(text) < MIN_CHARS:
+        return []                          # 太短 ⇒ 噪声 ⇒ 丢 ✓
     if len(text) <= size:
         return [text]                      # 短篇整篇一块 ✓
     out = []
     for i in range(0, len(text), size - overlap):
         c = text[i:i + size].strip()
-        if len(c) > 60:
+        if len(c) >= MIN_CHARS:
             out.append(c)
     return out
 
@@ -74,6 +82,7 @@ def build(full=False):
     print("集合 %s 现有 %d 块" % (COLLECTION, len(existing)))
 
     added = skipped = 0
+    _added_before = 0
     n_batch_fail = 0
     err_samples = []
     for p in sorted(SRC_DIR.glob("*.full.jsonl")):
@@ -130,7 +139,12 @@ def build(full=False):
                     if n_batch_fail <= 3:
                         err_samples.append(_msg)
             n_doc += 1
-        print("  %-12s %d 篇 → %d 块" % (nb, n_doc, added))
+        # 🔴 2026-12-01：**打印本笔记本的新增数，不是全局累计** ✗
+        #   原来打的是全局 `added` ⇒ 「投资 158 块」实际是「微信 125 + 投资 33」
+        #   ⇒ 看着像投资有 158 块，严重误导 ✗
+        print("  %-12s %d 篇 → %d 块（累计 %d）"
+              % (nb, n_doc, added - _added_before, added))
+        _added_before = added
 
     print("\n✅ 入库完成：新增 %d 块，跳过 %d 篇（无正文），集合共 %d 块"
           % (added, skipped, col.count()))
