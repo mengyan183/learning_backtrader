@@ -1,0 +1,18 @@
+{
+  "id": "t-20261201-085153-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_fetch_detail.py",
+    "args": [
+      "--apply",
+      "--notebook",
+      "微信"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_fetch_detail.py\", \"args\": [\"--apply\", \"--notebook\", \"微信\"], \"stdout\": \"### 微信：共 101 条，已完成 1，本次待取 100\\n  [ 20/100] ✅ content 3687 字 | title '选择消费基金你最看中哪些指标？'\\n  [ 40/100] ✅ content 6558 字 | title '一线技术人的成长思考总结'\\n  [ 60/100] ✅ content 3507 字 | title '【工业互联网】核心分支梳理'\\n  [ 80/100] ✅ content 3031 字 | title '碳中和，就是环保股？呸！'\\n  [100/100] ✅ content 1927 字 | title '提高基础代谢，这13个方法可以让你的脂肪加速燃烧'\\n  🧹 去重：202 行 → 101 条（保留 content 最长的）\\n\\n✅ 微信：成功 100 / 失败 0 ⇒ /Users/xingguo/learning_backtrader/Data/yinxiang/微信.full.jsonl\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-01T08:53:10",
+  "finished_at": "2026-12-01T08:53:55",
+  "duration_s": 45.58
+}
