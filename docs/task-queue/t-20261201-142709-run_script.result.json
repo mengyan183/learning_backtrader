@@ -1,0 +1,13 @@
+{
+  "id": "t-20261201-142709-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_verify_kb.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_verify_kb.py\", \"args\": [], \"stdout\": \"### 1. 集合 yinxiang 共 320 块\\n  前 3 条正文长度：[1447, 1800, 1800]\\n  其中空正文：0 条 ✓\\n  样例：智能摘要 为避免大家被我所干扰，邀请大家先投票后看文章。不包括像卫斯理这样的无情的只知道买买买的机器人(按计划买就好)。目前新能源汽车和光伏的换手率，都超过了历史上的前几次，芯片的换手率，比历史上的最高的，还要低一丢丢。最简单的结论就是，这\\n  全量正文长度：min 6 / 中位 1800 / max 1800 / 空 0 条\\n\\n### 2. kb_search 实测\\n  source=yinxiang  命中 3 条\\n     [印象笔记/微信] 这个，卖一半！（20261201）score 0.634 | snippet 691 字\\n     [印象笔记/微信] 闪崩激增！（20261201）score 0.606 | snippet 445 字\\n     [印象笔记/微信] 不死法则（20261201）score 0.598 | snippet 322 字\\n  source=all       命中 3 条\\n     [印象笔记/微信] 这个，卖一半！（20261201）score 0.634 | snippet 691 字\\n     [RaynerTeo] How To Be A Profitable Tra（NA）score 0.607 | snippet 1750 字\\n     [印象笔记/微信] 闪崩激增！（20261201）score 0.606 | snippet 445 字\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-01T14:28:10",
+  "finished_at": "2026-12-01T14:28:14",
+  "duration_s": 3.99
+}
