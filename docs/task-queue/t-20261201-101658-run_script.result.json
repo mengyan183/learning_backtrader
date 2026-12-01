@@ -1,0 +1,13 @@
+{
+  "id": "t-20261201-101658-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_to_kb.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_to_kb.py\", \"args\": [], \"stdout\": \"集合 yinxiang 现有 162 块\\n  微信           32 篇 → 125 块\\n  投资           33 篇 → 158 块\\n\\n✅ 入库完成：新增 158 块，跳过 5 篇（无正文），集合共 320 块\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-01T10:18:04",
+  "finished_at": "2026-12-01T10:23:43",
+  "duration_s": 338.66
+}
