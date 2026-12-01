@@ -152,11 +152,47 @@ def main():
                          rec["noteTitle"][:24]))
             time.sleep(SLEEP)                        # ② 限速
 
+    # 🔴 2026-11-30：**跑完 compact** ✗
+    #   旧 `.full.jsonl` 里有 139 条 **content 为空**的记录（上一版字段读错）✗
+    #   新判据会重取它们 ⇒ 文件里同一 GUID 出现**两条**（一条空、一条有正文）✗
+    #   若入库脚本按行读、不去重 ⇒ 空记录也会进 ChromaDB ✗
+    #   ⇒ 按 GUID 去重，**优先保留 content 非空的那条** ✓
+    _compact(out)
+
     print("\n✅ %s：成功 %d / 失败 %d ⇒ %s"
           % (nb, n_ok, n_fail, out))
     if n_fail:
         print("   ⚠️ 失败清单：%s（重跑会自动重试 ✓）" % failed)
     return 0 if n_fail == 0 else 1
+
+
+def _compact(path):
+    """按 `noteGuid` 去重，保留 content 最长的那条 ✓"""
+    if not os.path.isfile(path):
+        return
+    best = {}
+    n_raw = 0
+    for ln in open(path, encoding="utf-8"):
+        if not ln.strip():
+            continue
+        n_raw += 1
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        g = r.get("noteGuid")
+        if not g:
+            continue
+        if g not in best or len(str(r.get("content") or "")) > \
+                len(str(best[g].get("content") or "")):
+            best[g] = r
+    if n_raw == len(best):
+        return
+    with open(path, "w", encoding="utf-8") as f:
+        for g in sorted(best):
+            f.write(json.dumps(best[g], ensure_ascii=False) + "\n")
+    print("  🧹 去重：%d 行 → %d 条（保留 content 最长的）"
+          % (n_raw, len(best)))
 
 
 if __name__ == "__main__":

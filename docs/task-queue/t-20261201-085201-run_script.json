@@ -1,0 +1,14 @@
+{
+  "id": "t-20261201-085201-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_fetch_detail.py",
+    "args": [
+      "--apply",
+      "--notebook",
+      "投资"
+    ]
+  },
+  "status": "pending",
+  "created_at": "2026-12-01T08:52:01"
+}
