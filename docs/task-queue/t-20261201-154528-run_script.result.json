@@ -1,0 +1,16 @@
+{
+  "id": "t-20261201-154528-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "yx_prune_short.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"yx_prune_short.py\", \"args\": [\"--apply\"], \"stdout\": \"集合 yinxiang 共 320 块\\n待删（正文 < 20 字）：10 块\\n   yx_1d59fbee-a59a-45b9-9a56-7ae37369c7cc_0  12 字 | 教育\\n   yx_4ebec768-1c56-4faf-bb13-fd1fc7f1d1fb_0  7 字 | 美股\\n   yx_6b43d736-9dca-4cc8-acc7-add2fece6eaa_0  6 字 | 债券\\n   yx_8226abc4-daf5-410b-b0d0-1a937246323d_0  15 字 | 数字货币\\n   yx_8bd14138-11ca-4692-a17b-c84bb8b55ba3_0  9 字 | A股高端制造40强\\n   yx_a1a2a433-c785-41ce-aaae-9af689fdcfcd_0  7 字 | 第三代半导体\\n   yx_aec40364-a797-4c68-aab3-d2bd90e520ab_0  19 字 | 房地产\\n   yx_d7473871-dd7a-4b4f-80f7-7cee2a71109f_0  14 字 | 长租公寓\\n   yx_dcccd5f6-b5cc-47dd-a9f7-657586c33755_0  12 字 | 社会现实\\n   yx_ec856f28-fd84-4cda-b05b-5fee638a6c2b_0  13 字 | 期货产品\\n✅ 已删除 10 块 ⇒ 集合现 310 块\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-01T15:47:19",
+  "finished_at": "2026-12-01T15:47:21",
+  "duration_s": 2.38
+}
