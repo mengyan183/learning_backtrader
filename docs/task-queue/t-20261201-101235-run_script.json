@@ -1,0 +1,9 @@
+{
+  "id": "t-20261201-101235-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "ollama_probe.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-01T10:12:35"
+}
