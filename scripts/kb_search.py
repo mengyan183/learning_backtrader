@@ -14,41 +14,76 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 DB_DIR = REPO / "Data" / "kb" / "chroma"
 COLLECTION = "yt_trading"
+#: 🔴 2026-12-01：印象笔记集合（`scripts/yx_to_kb.py` 写入）✓
+#   为什么不混进 `yt_trading`：检索意图不同（字幕=「某人说过什么」，
+#   笔记=「我记过什么」），且元数据 schema 不同（字幕有 video_id/channel，
+#   笔记只有 noteGuid/noteTitle/notebook）✗
+COLLECTION_YX = "yinxiang"
+#: `--source` 的取值 → 要查的集合列表 ✓
+SOURCES = {
+    "yt": [COLLECTION],
+    "yinxiang": [COLLECTION_YX],
+    "all": [COLLECTION, COLLECTION_YX],
+}
 OLLAMA_URL = "http://127.0.0.1:11434"
 EMBED_MODEL = "bge-m3"
 
 
-def search_results(query, n=4, since=None, channel=None):
+def search_results(query, n=4, since=None, channel=None, source=None):
     """结构化检索：返回 list[dict(channel,title,date,score,snippet)]。库接口，供其他脚本 import。
     since: 近 N 天观点优先（有日期且在 N 天内者前置，NA/超期者排后，不排除）。
-    channel: 逗号分隔频道名过滤（如 'BenFelix,QuantPy'）。"""
+           ⚠️ **只对 `yt` 有效** —— 笔记集合没有 `date` 元数据 ✗
+    channel: 逗号分隔频道名过滤（如 'BenFelix,QuantPy'）。⚠️ 只对 `yt` 有效。
+    source: `yt`（默认）/ `yinxiang` / `all`。`all` 时两集合分别查后按 score 合并 ✓
+    """
     import datetime
     import chromadb
     from chromadb.utils.embedding_functions import OllamaEmbeddingFunction
     client = chromadb.PersistentClient(path=str(DB_DIR))
     emb = OllamaEmbeddingFunction(url=OLLAMA_URL, model_name=EMBED_MODEL)
-    col = client.get_or_create_collection(COLLECTION, embedding_function=emb)
-    if col.count() == 0:
-        return []
-    where = None
-    if channel:
-        chs = [c.strip() for c in channel.split(",") if c.strip()]
-        if len(chs) == 1:
-            where = {"channel": chs[0]}
-        elif len(chs) > 1:
-            where = {"channel": {"$in": chs}}
-    res = col.query(query_texts=[query], n_results=n * 2 if since else n,
-                    where=where)
+    src = (source or "yt").lower()
+    names = SOURCES.get(src)
+    if not names:
+        raise ValueError("source 只能是 %s，收到 %r" % (list(SOURCES), source))
     out = []
-    for doc, meta, dist in zip(res["documents"][0], res["metadatas"][0],
-                               res["distances"][0]):
-        out.append({
-            "channel": meta.get("channel", "?"),
-            "title": meta.get("title", "?"),
-            "date": meta.get("date", "?"),
-            "score": round(1 - dist, 3),
-            "snippet": doc.strip(),
-        })
+    for name in names:
+        col = client.get_or_create_collection(name, embedding_function=emb)
+        if col.count() == 0:
+            continue
+        where = None
+        # `channel` 只存在于字幕集合的元数据里 ✓
+        if channel and name == COLLECTION:
+            chs = [c.strip() for c in channel.split(",") if c.strip()]
+            if len(chs) == 1:
+                where = {"channel": chs[0]}
+            elif len(chs) > 1:
+                where = {"channel": {"$in": chs}}
+        res = col.query(query_texts=[query],
+                        n_results=n * 2 if (since or src == "all") else n,
+                        where=where)
+        for doc, meta, dist in zip(res["documents"][0], res["metadatas"][0],
+                                   res["distances"][0]):
+            if name == COLLECTION_YX:
+                # 笔记：`notebook` 当 channel 位、`noteTitle` 当 title 位、
+                # **date 留空**（入库时没存创建时间）✓
+                out.append({
+                    "channel": "印象笔记/" + str(meta.get("notebook", "?")),
+                    "title": meta.get("noteTitle", "?"),
+                    "date": "",
+                    "score": round(1 - dist, 3),
+                    "snippet": doc.strip(),
+                })
+            else:
+                out.append({
+                    "channel": meta.get("channel", "?"),
+                    "title": meta.get("title", "?"),
+                    "date": meta.get("date", "?"),
+                    "score": round(1 - dist, 3),
+                    "snippet": doc.strip(),
+                })
+    if src == "all":
+        out.sort(key=lambda r: -r["score"])
+        out = out[:n]
     if since:
         cutoff = (datetime.date.today() - datetime.timedelta(days=since)).strftime("%Y%m%d")
 
@@ -62,8 +97,10 @@ def search_results(query, n=4, since=None, channel=None):
     return out
 
 
-def search(query, n=4, top_only=False, since=None, channel=None):
-    for r in search_results(query, n=n, since=since, channel=channel):
+def search(query, n=4, top_only=False, since=None, channel=None,
+           source=None):
+    for r in search_results(query, n=n, since=since, channel=channel,
+                            source=source):
         tag = ""
         if since:
             d = r["date"]
@@ -89,7 +126,16 @@ if __name__ == "__main__":
     ap.add_argument("--since", type=int, default=None,
                     help="近 N 天观点优先（如 30/90），NA 日期排后不排除")
     ap.add_argument("--channel", default=None,
-                    help="按频道过滤，逗号分隔（如 BenFelix,QuantPy）")
+                    help="按频道过滤，逗号分隔（如 BenFelix,QuantPy）"
+                         "；⚠️ 只对 yt 有效")
+    # 🔴 2026-12-01：**`--source`** ✓
+    #   印象笔记已入 ChromaDB 集合 `yinxiang`（320 块 / 134 篇）✗
+    #   但 `kb_search` 原来硬编码 `yt_trading` ⇒ 新集合**检索不到** ✗
+    #   ⇒ 加 `--source yt|yinxiang|all`，默认 `yt`（**保持旧行为**）✓
+    ap.add_argument("--source", default="yt",
+                    choices=["yt", "yinxiang", "all"],
+                    help="yt=YouTube 字幕（默认）/ yinxiang=印象笔记 / "
+                         "all=两者合并按相关度排序")
     args = ap.parse_args()
     search(args.query, n=args.n, top_only=args.top,
-           since=args.since, channel=args.channel)
+           since=args.since, channel=args.channel, source=args.source)
