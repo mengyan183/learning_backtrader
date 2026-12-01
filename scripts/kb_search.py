@@ -45,6 +45,12 @@ def search_results(query, n=4, since=None, channel=None, source=None):
     names = SOURCES.get(src)
     if not names:
         raise ValueError("source 只能是 %s，收到 %r" % (list(SOURCES), source))
+    # 🔴 2026-12-01：**`--since` 对笔记是「导入日」近似** ✗
+    #   API 不返回创建时间 ⇒ 只能按 `imported_at` 过滤 ✗
+    #   若不提示，用户会以为「最近 30 天写的笔记」，实际是「最近 30 天导入的」✗
+    if since and COLLECTION_YX in names:
+        print("[warn] 笔记无「创建时间」⇒ `--since` 对笔记按**导入日**近似，"
+              "不是「最近写的」✓", file=sys.stderr)
     out = []
     for name in names:
         col = client.get_or_create_collection(name, embedding_function=emb)
@@ -66,10 +72,15 @@ def search_results(query, n=4, since=None, channel=None, source=None):
             if name == COLLECTION_YX:
                 # 笔记：`notebook` 当 channel 位、`noteTitle` 当 title 位、
                 # **date 留空**（入库时没存创建时间）✓
+                # 🔴 2026-12-01：`date` 用 **`imported_at`**（导入日）✗
+                #   印象笔记 API **不返回创建时间**（两个接口都只有 6 字段）✗
+                #   ⇒ 用户裁定：用「导入日」当近似，并在输出里**标注「导入」** ✓
+                #   ⚠️ 不能让它长得像「发布日期」—— 那会误导 ✗
                 out.append({
                     "channel": "印象笔记/" + str(meta.get("notebook", "?")),
                     "title": meta.get("noteTitle", "?"),
-                    "date": "",
+                    "date": str(meta.get("imported_at") or "").replace("-", ""),
+                    "kind": "yx",
                     "score": round(1 - dist, 3),
                     "snippet": doc.strip(),
                 })
@@ -78,6 +89,7 @@ def search_results(query, n=4, since=None, channel=None, source=None):
                     "channel": meta.get("channel", "?"),
                     "title": meta.get("title", "?"),
                     "date": meta.get("date", "?"),
+                    "kind": "yt",
                     "score": round(1 - dist, 3),
                     "snippet": doc.strip(),
                 })
@@ -110,10 +122,15 @@ def search(query, n=4, top_only=False, since=None, channel=None,
                 tag = " 近" if recent else " 旧"
             else:
                 tag = " 日期NA"
+        # 🔴 2026-12-01：**笔记要标「导入」** ✗
+        #   笔记的 `date` 是**导入日**，不是发布日（API 拿不到创建时间）✗
+        #   若和字幕一样只打 `（20261130）`，读者会当成发布日 ✗
+        _dt = ("导入 %s" % r["date"]) if r.get("kind") == "yx" and r["date"] \
+            else r["date"]
         if top_only:
-            print(f"▶ [{r['channel']}] {r['title']} ({r['date']}){tag}")
+            print(f"▶ [{r['channel']}] {r['title']} ({_dt}){tag}")
         else:
-            print(f"【{r['channel']}】{r['title']}（{r['date']}） 相关度 {r['score']:.3f}{tag}")
+            print(f"【{r['channel']}】{r['title']}（{_dt}） 相关度 {r['score']:.3f}{tag}")
             print(r["snippet"][:600])
             print("-" * 60)
 
