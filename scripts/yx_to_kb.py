@@ -41,6 +41,8 @@ COLLECTION = "yinxiang"
 OLLAMA_URL = "http://127.0.0.1:11434"
 EMBED_MODEL = os.getenv("FG_EMBED_MODEL", "bge-m3")
 SIZE, OVERLAP = 1800, 200
+#: 每批 add 的块数（8 块 ≈ 14400 字 ⇒ 单次 embed 请求不会超时）✓
+BATCH = 8
 
 
 def chunk_text(text, size=SIZE, overlap=OVERLAP):
@@ -72,6 +74,8 @@ def build(full=False):
     print("集合 %s 现有 %d 块" % (COLLECTION, len(existing)))
 
     added = skipped = 0
+    n_batch_fail = 0
+    err_samples = []
     for p in sorted(SRC_DIR.glob("*.full.jsonl")):
         nb = p.stem.replace(".full", "")
         n_doc = 0
@@ -105,13 +109,43 @@ def build(full=False):
                 })
             if not ids:
                 continue
-            col.add(ids=ids, documents=docs, metadatas=metas)
-            added += len(ids)
+            # 🔴 2026-12-01：**分批 add + 单批失败继续** ✗
+            #   实测失败：微信有一条 `content` 79354 字 ⇒ 分块约 50 块 ⇒
+            #     `col.add` 一次性把它们全发给 Ollama ⇒ httpx 层报错 ✗
+            #     （`kb_build.py` 按 VTT 文件 add，每篇只有几块 ⇒ 从没触发）
+            #   ⇒ 每批 8 块（≈14400 字/请求）✓
+            #   ⚠️ **必须打印异常类型** —— 否则「失败继续」会把
+            #      ConnectError（url 配错）和 ReadTimeout（批太大）混为一谈 ✗
+            for _i in range(0, len(ids), BATCH):
+                try:
+                    col.add(ids=ids[_i:_i + BATCH],
+                            documents=docs[_i:_i + BATCH],
+                            metadatas=metas[_i:_i + BATCH])
+                    added += min(BATCH, len(ids) - _i)
+                except Exception as e:                    # noqa: BLE001
+                    n_batch_fail += 1
+                    _msg = "%s: %s" % (type(e).__name__, str(e)[:160])
+                    print("    ❌ 批次 %d~%d 失败 → %s"
+                          % (_i, min(_i + BATCH, len(ids)), _msg))
+                    if n_batch_fail <= 3:
+                        err_samples.append(_msg)
             n_doc += 1
         print("  %-12s %d 篇 → %d 块" % (nb, n_doc, added))
 
     print("\n✅ 入库完成：新增 %d 块，跳过 %d 篇（无正文），集合共 %d 块"
           % (added, skipped, col.count()))
+    # 🔴 2026-12-01：**失败批次必须显式报告** ✗
+    #   「单批失败继续」的代价是：跑完看起来成功，实际少了数据 ✗
+    #   ⇒ 打印批次数 + 前 3 个异常样本（区分 ConnectError / ReadTimeout）✓
+    if n_batch_fail:
+        print("⚠️ **%d 个批次失败**（数据不完整）✗" % n_batch_fail)
+        for s in err_samples:
+            print("   · " + s)
+        print("   ⇒ 若是 `ConnectError`：`OllamaEmbeddingFunction` 的 url 没生效 ✗")
+        print("   ⇒ 若是 `ReadTimeout`：批还是太大 ⇒ 把 `BATCH` 降到 4 ✓")
+        print("   ⇒ 重跑本脚本会**只补缺失的 id**（增量）✓")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
