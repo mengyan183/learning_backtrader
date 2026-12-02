@@ -388,27 +388,36 @@ def build_snapshot():
     for r in rows:
         sym = r["symbol"].replace("-USDT", "")
         if sym == "BTC":
-            # 加密仓优先 OKX 实时价（realtime_state 由常驻服务更新，source=OKX）
+            # 🔴 2026-12-02：**方案 A —— 主口径统一用快照价** ✗
+            #   事故：`crypto 净值` 来自 `accounts.csv`（12-01 收盘快照），
+            #     而 `BTC 现价` 用 `realtime_state` 实时价 ✗
+            #     ⇒ 同一份简报里**两个时间点** ⇒ 「杠杆倍数 1.35」是
+            #       **用旧净值算的** ⇒ 若 BTC 跌了，倍数被低估 ✗
+            #   实测（12-02 两份）：
+            #     第一份 BTC 60799.4 → 第二份 59792.62（跌 1007）
+            #     而净值都是 8180（快照不变）⇒ 敞口/浮亏变了、净值没变 ✗
+            #   ⚠️ 更关键：**实时价破坏了 `temperature=0` 的确定性** ✗
+            #     同一数据日重跑，浮亏每次不同 ⇒ 无法验证 AI 是否确定 ✗
+            #   ⇒ **主口径（mv/pnl/敞口/杠杆倍数）全部用 `positions.csv` 快照价** ✓
+            #     实时价保留为 `rt_ref`，仅作**参考**展示，**不参与计算** ✓
             _rt = rt_prices.get("BTC") or {}
-            if _rt.get("price"):
+            if r.get("price"):
+                r["last_close"] = float(r["price"])
+                r["px_source"] = "快照价"
+            elif _rt.get("price"):
+                # 没有快照价时才退回实时（极少数情况，明确标注）✓
                 r["last_close"] = float(_rt["price"])
-                # 🔴 2026-11-10 用户反馈「BTC 价格不刷新」✗ ——
-                #    实测 11-10 16:20 的简报里 BTC 仍是 **11-09 22:07 的 83489.7** ✗
-                #    而其他 5 个标的都更新了 ⇒ `realtime_state` 的 BTC 段没刷新 ✗
-                #    ⇒ 至少要把**时间戳**显示出来 ✓ 让陈旧可见 ✗
-                # 🔴 2026-11-11：源名从 `realtime_state` 的 `source` 字段读 ✓
-                #    （OKX → Binance 之后硬写「OKX实时」就错了 ✗）
+                r["px_source"] = "%s实时·⚠️无快照价" % (_rt.get("source") or "实时")
+            # 实时价 → **参考字段**（不参与 mv/pnl）
+            if _rt.get("price"):
                 _src = str(_rt.get("source") or "实时")
                 _ts = str(_rt.get("ts") or rt_updated or "")[:16].replace("T", " ")
                 _age = _minutes_since(_ts)
-                if _age is not None and _age > 30:
-                    r["px_source"] = ("%s实时·⚠️ **%s 的旧值**（%.0f 分钟前）"
-                                      % (_src, _ts or "?", _age))
-                else:
-                    r["px_source"] = "%s实时" % _src
+                _stale = ("·⚠️旧值%.0f分钟" % _age) if (
+                    _age is not None and _age > 30) else ""
+                r["rt_ref"] = "%s %s（%s%s）" % (_src, _rt["price"], _ts or "?", _stale)
             else:
-                r["last_close"] = float(r["price"])
-                r["px_source"] = "快照价"
+                r["rt_ref"] = None
         elif r["price"]:
             # 美股标的：positions 快照价（与 qty/cost 同源同刻，简报自洽优先）
             r["last_close"] = float(r["price"])
@@ -1698,7 +1707,12 @@ def build_snapshot_lines(snap):
         #   ⇒ 在现价后标出来，让「实时 vs 快照」自证 ✓
         _psrc = r.get("px_source")
         _psrc_tag = ("（%s）" % _psrc) if _psrc else ""
-        out.append(f"{flag} {r['symbol']} {r['name']} · 成本 {r['cost']} · 现价 {r['last_close'] or '—'}{_psrc_tag} · 浮盈亏 {pnl}{_note}")
+        # 🔴 2026-12-02：**实时价只作参考** ✗
+        #   方案 A 后主口径全用快照 ⇒ 实时价不参与 mv/pnl ✗
+        #   但完全不给会丢信息 ⇒ 单独一行标「不参与计算」✓
+        _rt_ref = r.get("rt_ref")
+        _rt_note = ("\n  ↳ 实时参考 %s（**不参与计算**）" % _rt_ref) if _rt_ref else ""
+        out.append(f"{flag} {r['symbol']} {r['name']} · 成本 {r['cost']} · 现价 {r['last_close'] or '—'}{_psrc_tag} · 浮盈亏 {pnl}{_note}{_rt_note}")
     out.append(f"账户净值: " + " / ".join(f"{k} {v}" for k, v in (snap.get('accounts') or {}).items()))
     # 🔴 2026-10-31 用户裁定：**账户明细进简报正文** ✓ ——
     # 原来只在 `snapshot_text`（喂 LLM 的）里给，正文看不到 ✗
