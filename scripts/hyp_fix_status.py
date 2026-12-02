@@ -131,8 +131,18 @@ def main():
     if r.returncode != 0:
         print("❌ git add 失败：%s" % (r.stderr or "")[:200])
         return 1
-    msg = ("chore(hypotheses): 复核修正 H-002→expired / H-008,009→open / "
-           "H-001 补剔加仓 -54.9%")
+    # 🔴 2026-12-02：**commit message 必须从实际改动生成** ✗
+    #   事故：原来 `MSG` 是**硬编码**的 ⇒ 第二批（H-013/053/061/063/074）
+    #     的 commit message 还是**第一批的文案**（「H-002→expired / H-008,009→open」）✗
+    #     ⇒ git 历史**与实际改动不符** ⇒ 以后 `git log` 查不到真实原因 ✗
+    #   ⇒ 从 `done` 列表生成（格式 `"H-013：adopted → expired"`）✓
+    _ids = []
+    for _d in done:
+        _hid = str(_d).split("：")[0].strip()
+        if _hid and _hid not in _ids:
+            _ids.append(_hid)
+    msg = ("chore(hypotheses): 复核修正 %s（%d 条）"
+           % (", ".join(_ids), len(_ids)))
     r = subprocess.run(["git", "-C", str(REPO), "commit", "-m", msg],
                        capture_output=True, text=True)
     if r.returncode != 0:
