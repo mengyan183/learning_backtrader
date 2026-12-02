@@ -33,7 +33,9 @@ sys.path.insert(0, str(REPO))
 
 import invest_research as ir          # noqa: E402
 
-RE_RATE = re.compile(r"评级[:：]\s*(\S+)")
+#: 🔴 2026-12-02：**匹配整行**（评级已改成「区间」如 `减仓 ~ 强烈减仓`）✗
+#   原写法 `(\S+)` 在空格处停 ⇒ 区间被截成左端 ⇒ 误判「两次不一致」✗
+RE_RATE = re.compile(r"评级[:：]\s*(.+?)(?:\n|$)")
 
 
 def _cmp(name, a, b):

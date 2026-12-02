@@ -26,7 +26,9 @@ PATS = [os.path.join(ROOT, "Data", "briefs", "**", "*.md"),
         os.path.join(ROOT, "Data", "invest_brief_*.md")]
 
 RE_DATE = re.compile(r"数据日\s*(\d{4}-\d{2}-\d{2})")
-RE_RATE = re.compile(r"评级:\s*(\S+)")
+#: 🔴 2026-12-02：**匹配整行**（评级已改成「区间」如 `减仓 ~ 强烈减仓`）✗
+#   原写法 `(\S+)` 在空格处停 ⇒ 区间被截成左端（`减仓`）⇒ 误读 ✗
+RE_RATE = re.compile(r"评级[:：]\s*(.+?)(?:\n|$)")
 RE_EFF = re.compile(r"有效敞口:\s*([\d.]+)")
 RE_POS = re.compile(r"当前\s*([\d.]+)%")
 RE_DEV = re.compile(r"减仓\s*([\d.]+)pp")
