@@ -1,0 +1,9 @@
+{
+  "id": "t-20261202-102307-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "determinism_test.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-02T10:23:07"
+}
