@@ -3024,6 +3024,42 @@ def _strip_llm_artifacts(text):
     return "\n".join(merged).strip()
 
 
+def _check_sentiment_facts(text, snap):
+    """检查情绪面里的**监控池事实错误** ✓ 返回问题列表。
+
+    🔴 2026-12-02 实测错误：「监控池除YINN外几乎全为深度负分」✗
+      ⇒ 但 `YINN` 本身是 **-80**（也是负分）✗
+      ⇒ 8 只**全部**是负分（-11 ~ -91）✗
+      推测 AI 想说「YINN 是唯一在持仓的」，却写成「除 YINN 外」✗
+    ⇒ 这类错误会误导读者以为「YINN 不恐慌」✗ ⇒ 显式标出 ✓
+    """
+    issues = []
+    sh = snap.get("shoutu") or {}
+    if not sh or not text:
+        return issues
+    # ① 「除 X 外…负分/恐慌」但 X 本身也是负分
+    for m in re.finditer(r"除\s*([A-Z]{2,6})\s*外[^。；\n]{0,24}(负|恐慌|深)",
+                         str(text)):
+        sym = m.group(1)
+        if sym in sh and float(sh[sym]) < 0:
+            issues.append("「除 %s 外…负分」但 %s 本身是 **%+.0f**（也是负分）"
+                          % (sym, sym, float(sh[sym])))
+    # ② 「全部/所有/均…负」但存在非负标的
+    pos = {k: float(v) for k, v in sh.items() if float(v) >= 0}
+    # ⚠️ 若已有「除 X 外」且 X **确实非负** ⇒ 那是**正确**表述 ⇒ 跳过 ② ✓
+    #   实测误报：「除 FAS 外几乎全为负分」（FAS=+25 时）本该通过 ✗
+    #     因为正则 `(全为)` 匹配到了「几乎**全为**负分」✗
+    _m_ex = re.search(r"除\s*([A-Z]{2,6})\s*外", str(text))
+    if _m_ex and _m_ex.group(1) in pos:
+        return issues
+    if pos and re.search(r"(全部|所有|全为|全部为|均)[^。；\n]{0,10}(负|恐慌)",
+                         str(text)):
+        issues.append("说「全部负分」但有 %d 只非负：%s"
+                      % (len(pos),
+                         " / ".join("%s %+.0f" % (k, v) for k, v in pos.items())))
+    return issues
+
+
 def build_brief_sections(snap, sentiment, attribution, judge, news=None):
     """结构化简报（飞书富文本 post 用）：[ ("标题", "正文"), "hr", ... ]"""
     sentiment = _strip_llm_artifacts(sentiment)
@@ -3089,10 +3125,17 @@ def build_brief_sections(snap, sentiment, attribution, judge, news=None):
     # 🔴 2026-11-11：情绪面 prompt 要 300 字，实测写了 ~400 字 ✗
     #    原来展示层硬截 **1200** ⇒ 完全不设防 ✗
     #    ⇒ 改成 `_clip_at_sentence(..., 500)` ✓（300 × 1.6 缓冲，句号处收尾）
+    # 🔴 2026-12-02：**附事实校验** ✗
+    #   实测情绪面写「监控池除YINN外几乎全为深度负分」✗
+    #     而 YINN 本身是 -80（也是负分）✗
+    #   ⇒ 在段末追加「事实校验」，把矛盾点显式列出 ✓
+    #     ⚠️ 不改原文（保留 AI 的完整表述，只在后面加注）✓
+    _s_txt = _clip_at_sentence((sentiment or "（不可用）").strip(), 500)
+    _s_iss = _check_sentiment_facts(sentiment or "", snap)
+    if _s_iss:
+        _s_txt += "\n⚠️ **事实校验**：" + "；".join(_s_iss)
     secs.append(("📰 情绪面 · %s" % _sent_tag,
-                 _AI_ACTION_NOTE + "\n"
-                 + _clip_at_sentence(
-                     (sentiment or "（不可用）").strip(), 500)))
+                 _AI_ACTION_NOTE + "\n" + _s_txt))
     secs.append("hr")
     _mc = _major_contradiction()
     # 🔴 2026-10-31 精简：2600 → **1200** 字 ✗ ——
@@ -3836,8 +3879,18 @@ def stage_judge_vote(nim_key, snap, sentiment, attribution, votes=JUDGE_VOTES):
                  if (_RE_RATE.search(o).group(1) if _RE_RATE.search(o) else "?")
                  == best_key), outs[0])
     dist = " / ".join("%s×%d" % (k, counts[k]) for k in order)
+    # 🔴 2026-12-02：**「采样一致」措辞改弱** ✗
+    #   事故：11:04 那份是「强烈减仓×2 / 减仓×1」⇒ 标「结论不稳定」✗
+    #         11:34 那份是「减仓×3」⇒ 标「✅ 采样一致」✗
+    #     而**两份的数字完全一样**（11039 / 59.7% / 19.3pp / 3308）✗
+    #     ⇒ 多数结论**相反**（强烈减仓 vs 减仓）✗
+    #   ⇒ 「3 次一致」只说明**同一时刻的 3 次**落在同值附近 ✗
+    #     **不代表跨时间稳定**（模态漂移：不同时间点整体偏向不同答案）✗
+    #   ⇒ 措辞必须显式声明这个局限 ✓
     if len(counts) == 1:
-        note = "✅ 采样一致（%d/%d）" % (len(outs), votes)
+        note = ("✅ 本次 %d 次一致（**仅同一时刻的 %d 次** ⇒ "
+                "不代表跨时间稳定，实测同数据两次跑曾给出相反评级）"
+                % (len(outs), votes))
     else:
         note = ("⚠️ **采样分布：%s**（%d 次，**结论不稳定** ⇒ 以风控数字为准）"
                 % (dist, len(outs)))
