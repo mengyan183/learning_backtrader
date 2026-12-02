@@ -124,6 +124,58 @@ KB_SYMBOL_TERMS = {
     "BTC": "bitcoin etf institutional flows",
 }
 
+#: 🔴 2026-12-02：**监控池分簇** ✗
+#   实测（`Data/raw/prices.csv`，2016-09~2026-10，2524 个交易日）：
+#     日收益相关 **|r|>0.7 连通分量** ⇒ 8 只其实只有 **3~4 个独立因子** ✗
+#       · 美股多头簇：TQQQ(0.93 UPRO) / UPRO / SOXL(0.87 TQQQ) /
+#                      TNA / FAS ⇒ 相关 **0.55~0.93**
+#       · 黄金：GDXU（与所有 0.21~0.35 ⇒ **唯一真独立**）
+#       · 中国：YINN（与所有 0.29~0.50 ⇒ 半独立）
+#   ⇒ 简报原来把 8 只平铺成一行 ⇒ 读者以为「8 个独立信号都恐慌」✗
+#     实际是**同一个美股多头因子**被数了 5 遍 ✗
+#   ⚠️ `TMF` **不在 `prices.csv`** ⇒ 无法验证 ⇒ 按类别归「利率」独立 ✓
+SHOUTU_CLUSTERS = (
+    ("美股多头", ("TQQQ", "UPRO", "SOXL", "TNA", "FAS"),
+     "内部相关 0.55~0.93 ⇒ **同一个因子**"),
+    ("黄金", ("GDXU",), "与股票相关仅 0.21~0.35"),
+    ("中国", ("YINN",), "与美股相关 0.40~0.55"),
+    ("利率", ("TMF",), "⚠️ 本地无数据，按类别独立"),
+)
+
+
+def shoutu_grouped(sh):
+    """守猪待兔按**簇分组**显示 + **池级按簇等权**合成 ✓
+
+    返回 `(分组文本, (池级值, 8只简单均值))`；空输入返回 `("", None)`。
+    ⚠️ 池级用「**先簇内均值、再簇间均值**」⇒ 美股多头簇只算 **1 票** ✓
+       （简单平均会让 5 个同向标的占 5/8 权重 ⇒ 信号被放大 5 倍 ✗）
+    """
+    if not sh:
+        return "", None
+    lines, means, covered = [], [], set()
+    for name, members, note in SHOUTU_CLUSTERS:
+        vals = [(m, sh[m]) for m in members if m in sh]
+        if not vals:
+            continue
+        covered |= {m for m, _ in vals}
+        mu = sum(v for _, v in vals) / len(vals)
+        means.append(mu)
+        head = "  【%s】%d 只 · 均值 %+.1f" % (name, len(vals), mu)
+        if note:
+            head += "（%s）" % note
+        lines.append(head)
+        lines.append("     " + " / ".join("%s %+.1f" % (m, v) for m, v in vals))
+    rest = [(k, v) for k, v in sh.items() if k not in covered]
+    if rest:
+        mu = sum(v for _, v in rest) / len(rest)
+        means.append(mu)
+        lines.append("  【其他】%d 只 · 均值 %+.1f" % (len(rest), mu))
+        lines.append("     " + " / ".join("%s %+.1f" % (k, v) for k, v in rest))
+    pool = sum(means) / len(means) if means else None
+    naive = sum(sh.values()) / len(sh)
+    return "\n".join(lines), (pool, naive)
+
+
 #: 知识库佐证的最低相关度 ✓ —— 低于它的命中与当天持仓基本无关，宁缺毋滥 ✗
 #: 2026-10-29 用户裁定 **0.7 → 0.6** ✓：0.7 把命中全过滤掉了，整节变成空占位 ✗
 #: 知识库佐证最低相关度 ✓ —— 保持 **0.6** ✗（2026-10-29 用户裁定 0.7 太严：
@@ -702,12 +754,19 @@ def snapshot_text(snap):
         _held = {str(r.get("symbol") or "").replace("-USDT", "")
                  for r in (snap.get("positions") or [])}
         _in_pos = [k for k in snap["shoutu"] if k in _held]
+        # 🔴 2026-12-02：**喂给 AI 的也按簇分组** ✗
+        #   原来平铺 8 个数字 ⇒ AI 以为 8 个独立信号 ✗
+        #   分组后 AI 能看到「美股多头簇 5 只相关 0.55~0.93」⇒ 不再重复计数 ✓
+        _grp_s, _agg_s = shoutu_grouped(snap["shoutu"])
         lines.append(
-            "守猪待兔(%s)〔**监控池·非持仓**；%d 只里只有 %s 在持仓〕: %s"
+            "守猪待兔(%s)〔**监控池·非持仓**；%d 只里只有 %s 在持仓〕"
             % (snap.get("index_date") or snap.get("date"),
                len(snap["shoutu"]),
-               " / ".join(_in_pos) if _in_pos else "**无**",
-               st))
+               " / ".join(_in_pos) if _in_pos else "**无**"))
+        lines.append(_grp_s)
+        if _agg_s:
+            lines.append("  ⇒ 池级（按簇等权）%+.1f ｜ 8只简单平均 %+.1f"
+                         % (_agg_s[0], _agg_s[1]))
     lines.append("持仓明细:")
     # 🔴 2026-11-13 用户要求：**补「当日涨跌」** ✓
     #    暴露过程：简报里 BTC 浮盈 +10.08%（**累计**），但当日实际跌 6% ✗
@@ -1078,11 +1137,18 @@ def stage_judge(nim_key, snap, sentiment, attribution):
              for r in (snap.get("positions") or [])}
     if snap.get("shoutu"):
         _in = [k for k in snap["shoutu"] if k in _held]
+        # 🔴 2026-12-02：**裁判也按簇分组** ✗
+        #   裁判 prompt 要求「点名全部浮亏持仓」⇒ 8 只平铺会被当成 8 个持仓 ✗
+        #   分组 + 「池级按簇等权」⇒ 明确告诉它「这是一个因子的 5 个读数」✓
+        _grp_c, _agg_c = shoutu_grouped(snap["shoutu"])
         lines.append(
-            "守猪待兔（**监控池·非持仓**，%d 只里只有 %s 在持仓）: %s"
+            "守猪待兔（**监控池·非持仓**，%d 只里只有 %s 在持仓）"
             % (len(snap["shoutu"]),
-               " / ".join(_in) if _in else "**无**",
-               " ".join(f"{k}={v}" for k, v in snap["shoutu"].items())))
+               " / ".join(_in) if _in else "**无**"))
+        lines.append(_grp_c)
+        if _agg_c:
+            lines.append("  ⇒ 池级（按簇等权）%+.1f ｜ 8只简单平均 %+.1f"
+                         % (_agg_c[0], _agg_c[1]))
     lines.append("**持仓明细**（只有这些是持仓）:")
     for r in snap["positions"]:
         lines.append(f"  {r['symbol']} 盈亏{r['pnl_pct']}%")
@@ -1687,11 +1753,22 @@ def build_snapshot_lines(snap):
         _held2 = {str(r.get("symbol") or "").replace("-USDT", "")
                   for r in (snap.get("positions") or [])}
         _in2 = [k for k in snap["shoutu"] if k in _held2]
+        # 🔴 2026-12-02：**按簇分组 + 池级按簇等权** ✗
+        #   原来 8 只平铺一行 ⇒ 读者以为「8 个独立信号都恐慌」✗
+        #   实测只有 3~4 个独立因子（美股多头簇 5 只相关 0.55~0.93）✗
+        #   ⇒ 分组显示（不丢数值，且能看出簇内一致性）+ 池级合成 ✓
+        _grp, _agg = shoutu_grouped(snap["shoutu"])
         out.append(
-            "守猪待兔(%s)〔**监控池·非持仓**；%d 只里只有 %s 在持仓〕: %s"
+            "守猪待兔(%s)〔**监控池·非持仓**；%d 只里只有 %s 在持仓〕"
             % (snap.get("index_date") or snap.get("date"),
                len(snap["shoutu"]),
-               " / ".join(_in2) if _in2 else "**无**", pairs))
+               " / ".join(_in2) if _in2 else "**无**"))
+        out.append(_grp)
+        if _agg:
+            out.append(
+                "  ⇒ 池级（**按簇等权**）**%+.1f** ｜ 若 8 只简单平均则 %+.1f"
+                "（差值来自「美股多头」被数了 5 遍）"
+                % (_agg[0], _agg[1]))
         out.append("（守猪待兔系数 -100~+100：负=恐慌/买入区，正=贪婪/卖出区，"
                    "**≠ 涨跌幅**）")
     out.append("持仓:")
