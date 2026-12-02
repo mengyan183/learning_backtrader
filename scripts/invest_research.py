@@ -783,7 +783,8 @@ def snapshot_text(snap):
 
 # ---------------------------------------------------------------- LLM 调用
 def _chat(url, key, model, system, user, max_tokens=1200, proxy=None,
-          timeout=120, retries=2, reasoning_fallback=True, temperature=0):
+          timeout=120, retries=2, reasoning_fallback=True, temperature=0,
+          seed=42):
     """LLM 调用。
 
     🔴 2026-12-01：**`temperature=0`** ✗
@@ -802,6 +803,18 @@ def _chat(url, key, model, system, user, max_tokens=1200, proxy=None,
     }
     if temperature is not None:
         body["temperature"] = temperature
+    # 🔴 2026-12-02：**加 `seed`** ✗ —— `temperature=0` **不够** ✗
+    #   实测（`determinism_test.py` 回执）：同一 `snap`、同一 prompt、
+    #     `temperature=0` 连跑两次：
+    #       · 归因：199 字 vs 204 字，**完全不同**
+    #       · 裁判：**「强烈减仓」vs「减仓」** ← 评级都变了 ✗
+    #   根因：`deepseek-flash` 是**推理模型**（有 `reasoning_content`）✗
+    #     ⇒ 推理模型的思维链采样**不受 `temperature` 控制** ✗
+    #   ⇒ 加 `seed`（DeepSeek 支持，相同 seed + 相同 prompt ⇒ 尽量相同输出）✓
+    #   ⚠️ DeepSeek 文档说 `seed` 是 **best effort**，不保证 100% 一致 ✗
+    #      ⇒ 小差异（措辞）可能仍有，但**评级这种离散结论应该稳定** ✓
+    if seed is not None:
+        body["seed"] = seed
     if proxy:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
     else:
@@ -812,7 +825,10 @@ def _chat(url, key, model, system, user, max_tokens=1200, proxy=None,
         #   防某些推理模型拒收该字段（400 invalid parameter）✗
         _b = dict(body)
         if i > 0:
+            # 某些推理模型**同时拒收** `temperature` 和 `seed` ✗
+            # ⇒ 第 2 次重试把两个都去掉（保证至少能出结果）✓
             _b.pop("temperature", None)
+            _b.pop("seed", None)
         req = urllib.request.Request(
             url, data=json.dumps(_b).encode(),
             headers={"Authorization": f"Bearer {key}",
@@ -876,8 +892,12 @@ def stage_sentiment(hermes_key, snap):
               "若某个催化只影响监控池标的，**直接不写** ✓。")
     user = f"以下是今日市场快照：\n{snapshot_text(snap)}\n\n请输出情绪面分析。"
     _u, _m = agent_route("sentiment")
+    # 🔴 2026-12-02：`max_tokens` 800 → **500** ✗
+    #   实测（`determinism_test.py`）：情绪面两次都 `timed out`（120s × 2）
+    #     ⇒ 单次调用 >120s ⇒ 拖死整个测试（303s 里 240s 是它）✗
+    #   `300 字`中文 ≈ 450 token ⇒ **500 够用**，且能减少生成时间 ✓
     return _chat(_u, hermes_key, _m, system, user,
-                 max_tokens=800)
+                 max_tokens=500)
 
 
 # ---------------------------------------------------------------- LLM 输出校验与降级（2026-10-07 修复）
