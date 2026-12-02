@@ -3842,6 +3842,8 @@ def _run_stages(snap, kb=None):
 #   ⚠️ 代价：多 2 次 LLM 调用（约 +10s）✗ 但比「假装确定」诚实 ✓
 JUDGE_VOTES = 3
 _RE_RATE = re.compile(r"评级[:：]\s*(\S+)")
+#: 评级档位的**保守度顺序**（小=更保守）✓ 用于「区间」的两端 ✓
+_RATE_ORDER = ("强烈减仓", "减仓", "持有", "加仓", "强烈加仓")
 
 
 def stage_judge_vote(nim_key, snap, sentiment, attribution, votes=JUDGE_VOTES):
@@ -3863,37 +3865,45 @@ def stage_judge_vote(nim_key, snap, sentiment, attribution, votes=JUDGE_VOTES):
         return None, ""
 
     counts = {}
-    for o in outs:
-        m = _RE_RATE.search(o)
-        k = m.group(1) if m else "?"
-        counts[k] = counts.get(k, 0) + 1
-    # 多数（并列时取首次出现顺序里的第一个）
     order = []
     for o in outs:
         m = _RE_RATE.search(o)
         k = m.group(1) if m else "?"
+        counts[k] = counts.get(k, 0) + 1
         if k not in order:
             order.append(k)
-    best_key = max(order, key=lambda k: counts[k])
-    body = next((o for o in outs
-                 if (_RE_RATE.search(o).group(1) if _RE_RATE.search(o) else "?")
-                 == best_key), outs[0])
     dist = " / ".join("%s×%d" % (k, counts[k]) for k in order)
-    # 🔴 2026-12-02：**「采样一致」措辞改弱** ✗
-    #   事故：11:04 那份是「强烈减仓×2 / 减仓×1」⇒ 标「结论不稳定」✗
-    #         11:34 那份是「减仓×3」⇒ 标「✅ 采样一致」✗
-    #     而**两份的数字完全一样**（11039 / 59.7% / 19.3pp / 3308）✗
-    #     ⇒ 多数结论**相反**（强烈减仓 vs 减仓）✗
-    #   ⇒ 「3 次一致」只说明**同一时刻的 3 次**落在同值附近 ✗
-    #     **不代表跨时间稳定**（模态漂移：不同时间点整体偏向不同答案）✗
-    #   ⇒ 措辞必须显式声明这个局限 ✓
+
+    def _sev(k):
+        """保守度序号（小=更保守）✓ 未知值排最后"""
+        return _RATE_ORDER.index(k) if k in _RATE_ORDER else 99
+
+    keys = sorted(counts, key=_sev)        # 保守 → 激进
+    heavy = keys[0]                        # 最保守
+    light = keys[-1]                       # 最激进
+    # 🔴 2026-12-02：**改成输出「区间」** ✗
+    #   事故（三次同数据跑，数字完全一样）：
+    #     11:04 强烈减仓（2:1）→ 11:34 减仓（3:0）→ 15:07 强烈减仓（3:0）✗
+    #   ⇒ 评级在**两个相邻档位之间摇摆**，两次都是「3/3 一致」但结论相反 ✗
+    #   ⇒ 单值输出会假装确定 ⇒ **改成区间** ✓
+    #     · 全一致 ⇒ 单值（如 `减仓`）
+    #     · 不一致 ⇒ `减仓 ~ 强烈减仓`（**从轻到重**）✓
+    #   ⚠️ 正文取**最保守**的那份（宁可严，不可松）✓
     if len(counts) == 1:
+        rate_line = heavy
+        body = outs[0]
         note = ("✅ 本次 %d 次一致（**仅同一时刻的 %d 次** ⇒ "
-                "不代表跨时间稳定，实测同数据两次跑曾给出相反评级）"
-                % (len(outs), votes))
+                "不代表跨时间稳定；实测同数据三次跑曾在"
+                "「减仓」与「强烈减仓」间摇摆）" % (len(outs), votes))
     else:
-        note = ("⚠️ **采样分布：%s**（%d 次，**结论不稳定** ⇒ 以风控数字为准）"
-                % (dist, len(outs)))
+        rate_line = "%s ~ %s" % (light, heavy)
+        body = next((o for o in outs
+                     if (_RE_RATE.search(o).group(1)
+                         if _RE_RATE.search(o) else "?") == heavy), outs[0])
+        note = ("⚠️ **区间**：%s（采样 %s，%d 次）⇒ **正文取最保守的「%s」**，"
+                "以风控数字为准" % (rate_line, dist, len(outs), heavy))
+    # 把正文首行的 `评级: xxx` 换成区间（正文取的是最保守那份，首行会写成单值）
+    body = _RE_RATE.sub("评级: " + rate_line, body, count=1)
     return body, note
 
 
