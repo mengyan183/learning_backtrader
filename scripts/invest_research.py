@@ -3709,6 +3709,64 @@ def _run_stages(snap, kb=None):
                  for k in ("news", "sentiment", "attribution"))
 
 
+#: 🔴 2026-12-02：**裁判多次采样** ✗
+#   事故（`determinism_test.py` 实测，同一 `snap` 连跑两次）：
+#     · `temperature=0` ⇒ 归因 190/198 字、裁判 247/184 字，**全不同**
+#     · 再加 `seed=42` ⇒ **仍然不同**，评级「强烈减仓」vs「减仓」✗
+#   根因：`deepseek-flash` 是**推理模型**（有 `reasoning_content`）
+#     ⇒ 思维链采样**不受 `temperature` / `seed` 控制** ✗
+#   ⇒ 用户裁定（方案 C）：**接受不确定，但显式暴露** ✓
+#     即：跑 `JUDGE_VOTES` 次，取**多数**作正文，并标出**分布** ✓
+#     · 全一致 ⇒ `✅ 采样一致（3/3）`
+#     · 不一致 ⇒ `⚠️ 采样分布：强烈减仓×2 / 减仓×1（**结论不稳定**）`
+#   ⚠️ 代价：多 2 次 LLM 调用（约 +10s）✗ 但比「假装确定」诚实 ✓
+JUDGE_VOTES = 3
+_RE_RATE = re.compile(r"评级[:：]\s*(\S+)")
+
+
+def stage_judge_vote(nim_key, snap, sentiment, attribution, votes=JUDGE_VOTES):
+    """裁判**多次采样**：返回 `(正文, 分布说明)` ✓
+
+    · 正文 = 评级为**多数**的那一份（没有多数则取第一份）✓
+    · 分布说明 = `强烈减仓×2 / 减仓×1` 这样的字符串 ✓
+    """
+    outs = []
+    for _i in range(max(votes, 1)):
+        try:
+            o = stage_judge(nim_key, snap, sentiment, attribution)
+            if o and str(o).strip():
+                outs.append(str(o))
+        except Exception as e:                     # noqa: BLE001
+            print("[judge] 第 %d 次采样失败：%s: %s"
+                  % (_i + 1, type(e).__name__, str(e)[:120]), file=sys.stderr)
+    if not outs:
+        return None, ""
+
+    counts = {}
+    for o in outs:
+        m = _RE_RATE.search(o)
+        k = m.group(1) if m else "?"
+        counts[k] = counts.get(k, 0) + 1
+    # 多数（并列时取首次出现顺序里的第一个）
+    order = []
+    for o in outs:
+        m = _RE_RATE.search(o)
+        k = m.group(1) if m else "?"
+        if k not in order:
+            order.append(k)
+    best_key = max(order, key=lambda k: counts[k])
+    body = next((o for o in outs
+                 if (_RE_RATE.search(o).group(1) if _RE_RATE.search(o) else "?")
+                 == best_key), outs[0])
+    dist = " / ".join("%s×%d" % (k, counts[k]) for k in order)
+    if len(counts) == 1:
+        note = "✅ 采样一致（%d/%d）" % (len(outs), votes)
+    else:
+        note = ("⚠️ **采样分布：%s**（%d 次，**结论不稳定** ⇒ 以风控数字为准）"
+                % (dist, len(outs)))
+    return body, note
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="只产出简报不推送飞书")
@@ -3731,8 +3789,15 @@ def main():
         print("[preflight] 代理 %s 未监听 ⇒ 跳过裁判阶段" % PROXY)
     else:
         try:
-            judge = stage_judge(_read_llm_key(), snap,
-                                sentiment or "（无）", attribution or "（无）")
+            # 🔴 2026-12-02：**多次采样取多数 + 标出分布** ✗
+            #   单次调用 ⇒ 评级随机（实测「强烈减仓」vs「减仓」）✗
+            #   ⇒ `stage_judge_vote` 跑 3 次，多数作正文，
+            #     并在正文末尾附「采样分布」说明 ✓
+            judge, _jvote_note = stage_judge_vote(
+                _read_llm_key(), snap,
+                sentiment or "（无）", attribution or "（无）")
+            if judge and _jvote_note:
+                judge = str(judge).rstrip() + "\n" + _jvote_note
         except Exception as e:
             print("OpenClaw 阶段失败:", e)
 
