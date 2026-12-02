@@ -1616,6 +1616,62 @@ def _news_is_noise(title):
     return False
 
 
+#: 🔴 2026-12-02：**快讯量化解读** ✗
+#   起因：快讯「CoinShares 预测 2027 年 BTC 达 **$60,000-$90,000**」
+#     而 BTC 成本 **62,500** ⇒ **预测下限低于成本 4%** ✗
+#     简报只列出标题，**没算这个对比** ⇒ 读者看到 90k 只想到「有机会涨」✗
+#   ⇒ 只对**持仓标的**的分区做，且只处理含「预测/目标」的标题 ✓
+#     ⚠️ 大盘区**不做** —— 那里的数字（油价、点位）与持仓成本无关 ✗
+_NEWS_TARGET_WORDS = ("预测", "目标", "将达", "上看", "看至", "有望", "预计")
+#: 价格数字：含千分位逗号，或 4 位以上整数 ✓
+#   ⚠️ 「2.4 亿」「180 万」这类**不带逗号且不足 4 位**的不会被抓 ⇒ 天然避开 ✓
+_NEWS_PRICE_RE = re.compile(
+    r"\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{4,}(?:\.\d+)?)")
+
+
+def news_insights(news, snap):
+    """快讯**量化解读**：把新闻里的目标价与持仓成本对比 ✓ 返回行列表。"""
+    if not news or not snap.get("positions"):
+        return []
+    cost, px = {}, {}
+    for r in snap["positions"]:
+        s = str(r.get("symbol") or "").replace("-USDT", "").upper()
+        if r.get("cost"):
+            cost[s] = float(r["cost"])
+        if r.get("last_close"):
+            px[s] = float(r["last_close"])
+    out = []
+    for sym, titles in (news or {}).items():
+        if sym == "_market" or sym.upper() not in cost:
+            continue
+        s = sym.upper()
+        c, p = cost[s], px.get(s)
+        if not c or not p:
+            continue
+        for t in (titles or []):
+            if not any(w in str(t) for w in _NEWS_TARGET_WORDS):
+                continue
+            nums = []
+            for m in _NEWS_PRICE_RE.finditer(str(t)):
+                try:
+                    v = float(m.group(1).replace(",", ""))
+                except ValueError:
+                    continue
+                # ⚠️ 量级过滤：只留 0.2x ~ 5x 现价的（防把「2.4 亿」「180 万」当价格）
+                if 0.2 * p <= v <= 5 * p:
+                    nums.append(v)
+            if not nums:
+                continue
+            lo, hi = min(nums), max(nums)
+            flag = "（**下限低于成本** ✗）" if lo < c else ""
+            out.append(
+                "· %s：快讯提到 %s ~ %s ⇒ 相对成本 %s **%+.1f%% ~ %+.1f%%**%s"
+                % (s, format(lo, ",.0f"), format(hi, ",.0f"),
+                   format(c, ",.0f"), (lo / c - 1) * 100, (hi / c - 1) * 100,
+                   flag))
+    return out
+
+
 def news_text(news):
     """简报用新闻文本：市场区 + 标的分区 ✓。
 
@@ -3117,7 +3173,17 @@ def build_brief_sections(snap, sentiment, attribution, judge, news=None):
         secs.append("hr")
     secs.append(("🏛️ 美联储动态", _fed.fed_brief_text(_fctx)))
     secs.append("hr")
-    secs.append(("📰 市场快讯", news_text(news) if news else "（新闻源不可用）"))
+    # 🔴 2026-12-02：**快讯量化解读** ✗
+    #   快讯原文只「列出标题」⇒ 读者要自己把数字和成本连起来 ✗
+    #   实测（12-02）：「CoinShares 预测 2027 年 BTC 达 $60,000-$90,000」
+    #     而成本 62,500 ⇒ **下限低于成本 4%** ✗ 但简报没算 ✗
+    #   ⇒ 追加「🔢 快讯解读」小节：把目标价 vs 成本算成百分比 ✓
+    #     ⚠️ 只在**算出东西**时才加（否则不占篇幅）✓
+    _ntxt = news_text(news) if news else "（新闻源不可用）"
+    _nins = news_insights(news, snap)
+    if _nins:
+        _ntxt += "\n\n🔢 **快讯解读**（目标价 vs 你的成本）：\n" + "\n".join(_nins)
+    secs.append(("📰 市场快讯", _ntxt))
     secs.append("hr")
     # 2026-10-31：标题从**运行时配置**推导 ✓（硬编码会过期 ✗）
     _sent_tag = _llm_tag(HERMES_URL, HERMES_MODEL)
