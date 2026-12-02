@@ -62,16 +62,27 @@ def h010(f):
 
 
 def h013(f):
-    """恐惧贪婪滚动 10 日高低差：切换后（09-28）收窄"""
+    """恐惧贪婪滚动 10 日高低差：切换后（09-28）收窄 ✓
+
+    🔴 2026-12-02：**必须用等长窗口** ✗
+      事故：第一版用「切换前**全部** 1745 天 vs 切换后 46 天」⇒
+        前 18.58 → 后 23.36 ⇒ 判 `expired` ✗
+      但 **1745 天跨了 2016-2026 十几次档位切换** ⇒ 前面的均值被
+        不同市场环境**稀释**了，和「切换后 46 天」**不可比** ✗
+      ⇒ 改成：切换前只取**最近 len(post) 天**（等长）✓
+      ⇒ 这才是假说本意「以切换点为界，前后两段比较」✓
+    """
     s = f.dropna(subset=["fg_index"]).set_index("date")["fg_index"].sort_index()
     amp = (s.rolling(10).max() - s.rolling(10).min()).dropna()
     cut = pd.Timestamp("2026-09-28")
-    pre, post = amp[amp.index < cut], amp[amp.index >= cut]
-    if not len(pre) or not len(post):
-        return "?", "分段为空（前 %d / 后 %d）" % (len(pre), len(post))
+    pre_all, post = amp[amp.index < cut], amp[amp.index >= cut]
+    if post.empty or pre_all.empty:
+        return "?", "分段为空（前 %d / 后 %d）" % (len(pre_all), len(post))
+    pre = pre_all.tail(len(post))          # **等长** ✓
     a, b = pre.mean(), post.mean()
     v = "维持" if b < a else "**expired**（后 %.2f ≥ 前 %.2f）" % (b, a)
-    return v, "切换前 %.2f → 切换后 %.2f（n=%d/%d）" % (a, b, len(pre), len(post))
+    return v, "等长 n=%d | 切换前 %.2f → 切换后 %.2f（差 %+.2f）" % (
+        len(post), a, b, b - a)
 
 
 def h014(f):

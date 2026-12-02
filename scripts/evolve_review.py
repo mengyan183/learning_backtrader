@@ -456,6 +456,34 @@ def main():
     print(f"[evolve_review] 完成（via={via}）")
     print(f"  现象 {len(report.get('phenomena', []))} 条 | 极端标记 {len(report.get('extreme_flags', []))} 条")
     print(f"  新登记假说：{', '.join(added) if added else '无'}")
+
+    # 🔴 2026-12-02：**接进定期复检** ✗
+    #   事故：`adopted` 是**永久状态**、没有时效 ✗
+    #     H-002「负现金会持续」2026-10 标 adopted（历史 37/46 天为负 ✓）
+    #     但 2026-12-02 复核发现**已反转**（近 10 天仅 1 天负，最新 +2,859）✗
+    #     ⇒ 状态没变，结论**悄悄过期** ✗
+    #   ⇒ 每次 `evolve_review` 顺便跑一次 `hyp_stale_check.py` ✓
+    #   ⚠️ **不影响返回值** —— 「有过期假说」是**提醒**，
+    #     不该让每日链失败（否则告警疲劳 ✗）
+    #   ⚠️ 用子进程而不是 import —— 两个脚本的 `sys.path` / 常量各管各的 ✓
+    try:
+        import subprocess as _sp
+        _r = _sp.run([sys.executable,
+                      os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   "hyp_stale_check.py")],
+                     capture_output=True, text=True, timeout=60)
+        _lines = [ln for ln in (_r.stdout or "").splitlines()
+                  if "已过期" in ln or "无复核记录" in ln]
+        if _lines:
+            print("[evolve_review] ⚠️ **假说复检提醒**：")
+            for ln in _lines:
+                print("  " + ln)
+            print("  ⇒ 复检后请在备注里追加「YYYY-MM-DD 复核：结论」✓")
+        else:
+            print("[evolve_review] ✅ 假说复检：无超期项")
+    except Exception as _e:                     # noqa: BLE001
+        print("[evolve_review] 复检检查跳过：%s: %s"
+              % (type(_e).__name__, str(_e)[:120]))
     return 0
 
 
