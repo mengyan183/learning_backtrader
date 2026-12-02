@@ -3903,6 +3903,10 @@ def stage_judge_vote(nim_key, snap, sentiment, attribution, votes=JUDGE_VOTES):
         note = ("⚠️ **区间**：%s（采样 %s，%d 次）⇒ **正文取最保守的「%s」**，"
                 "以风控数字为准" % (rate_line, dist, len(outs), heavy))
     # 把正文首行的 `评级: xxx` 换成区间（正文取的是最保守那份，首行会写成单值）
+    # ⚠️ 本文件的 `_RE_RATE` 是 `(\S+)` ⇒ **不吃行尾换行** ⇒ 替换串**不要补 `\n`** ✗
+    #   （补了会多一个空行：实测 body 变成 4 行而非 3 行）
+    #   ⚠️ 诊断脚本里的 `_RE_RATE` 才是 `(.+?)(?:\n|$)`（为匹配区间而改的）✗
+    #      两处正则**不同**，改动时别混淆 ✓
     body = _RE_RATE.sub("评级: " + rate_line, body, count=1)
     return body, note
 
