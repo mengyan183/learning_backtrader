@@ -1627,6 +1627,30 @@ _NEWS_TARGET_WORDS = ("预测", "目标", "将达", "上看", "看至", "有望"
 #   ⚠️ 「2.4 亿」「180 万」这类**不带逗号且不足 4 位**的不会被抓 ⇒ 天然避开 ✓
 _NEWS_PRICE_RE = re.compile(
     r"\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{4,}(?:\.\d+)?)")
+#: 🔴 2026-12-02：**时间维度** ✗
+#   事故：「CoinShares 预测 **2027 年** BTC 达 $60,000-$90,000」
+#     简报只写 `相对成本 -4.0% ~ +44.0%` ⇒ **没有时间** ✗
+#     读者按「一年」理解 `+44%`，实际要等到 2027 年（约 1 年+）✗
+#   ⇒ 更极端的例子：若快讯说「2030 年达 90k」，同样写 `+44%`，
+#     但**年化只有 9.5%** ⇒ 读者完全看不出来 ✗
+#   ⇒ 从标题提取目标年份，补「年化」✓
+_NEWS_YEAR_RE = re.compile(r"(20\d{2})\s*年")
+_NEWS_REL_YEARS = (("明年", 1), ("后年", 2))
+
+
+def _years_ahead(title):
+    """从标题推断「目标年份距今几年」✓ 找不到返回 None（不猜）。"""
+    import datetime as _dt
+    now = _dt.date.today()
+    t = str(title)
+    m = _NEWS_YEAR_RE.search(t)
+    if m:
+        d = int(m.group(1)) - now.year
+        return d if d > 0 else None
+    for k, v in _NEWS_REL_YEARS:
+        if k in t:
+            return v
+    return None
 
 
 def news_insights(news, snap):
@@ -1664,11 +1688,30 @@ def news_insights(news, snap):
                 continue
             lo, hi = min(nums), max(nums)
             flag = "（**下限低于成本** ✗）" if lo < c else ""
-            out.append(
-                "· %s：快讯提到 %s ~ %s ⇒ 相对成本 %s **%+.1f%% ~ %+.1f%%**%s"
-                % (s, format(lo, ",.0f"), format(hi, ",.0f"),
-                   format(c, ",.0f"), (lo / c - 1) * 100, (hi / c - 1) * 100,
-                   flag))
+            # 🔴 2026-12-02：**补年化** ✗ —— 见 `_NEWS_YEAR_RE` 的注释
+            #   `(目标价/成本)^(1/年数) - 1` ⇒ 把「到 2027 年 +44%」
+            #   换算成「年化 +44%」（1 年）或「年化 +9.5%」（4 年）✓
+            _yrs = _years_ahead(t)
+            _ann = ""
+            if _yrs and _yrs >= 2:
+                # ⚠️ 只在 **≥2 年**时显示年化 ✓
+                #   1 年时「年化」等于「总收益」⇒ 显示是**冗余**（实测重复）✗
+                _rl = (lo / c) ** (1.0 / _yrs) - 1
+                _rh = (hi / c) ** (1.0 / _yrs) - 1
+                _ann = ("｜**年化**（%d 年）%+.1f%% ~ %+.1f%%"
+                        % (_yrs, _rl * 100, _rh * 100))
+            elif not _yrs:
+                _ann = "｜⚠️ 快讯未标时间 ⇒ **未年化**"
+            # ⚠️ 单一目标价时**不写区间**（实测 `+44.0% ~ +44.0%` 冗余 ✗）
+            if abs(hi - lo) < 1e-9:
+                _rng = "**%+.1f%%**" % ((lo / c - 1) * 100)
+                _px = format(lo, ",.0f")
+            else:
+                _rng = "**%+.1f%% ~ %+.1f%%**" % ((lo / c - 1) * 100,
+                                                 (hi / c - 1) * 100)
+                _px = "%s ~ %s" % (format(lo, ",.0f"), format(hi, ",.0f"))
+            out.append("· %s：快讯提到 %s ⇒ 相对成本 %s %s%s%s"
+                       % (s, _px, format(c, ",.0f"), _rng, _ann, flag))
     return out
 
 
@@ -3966,8 +4009,24 @@ def stage_judge_vote(nim_key, snap, sentiment, attribution, votes=JUDGE_VOTES):
         body = next((o for o in outs
                      if (_RE_RATE.search(o).group(1)
                          if _RE_RATE.search(o) else "?") == heavy), outs[0])
-        note = ("⚠️ **区间**：%s（采样 %s，%d 次）⇒ **正文取最保守的「%s」**，"
-                "以风控数字为准" % (rate_line, dist, len(outs), heavy))
+        # 🔴 2026-12-02：**另一份的理由也要给** ✗
+        #   原来只给最保守那份 ⇒ 「减仓」那份的理由被**完全丢弃** ✗
+        #   ⇒ 读者看到斩钉截铁的语气，会以为结论就是「强烈减仓」✗
+        #   ⇒ 而区间明明承认了不确定 ⇒ **自相矛盾** ✗
+        #   ⇒ 在 `⚠️ 区间` 行里附上另一份的**理由要点**（压缩到 80 字）✓
+        _other = next((o for o in outs
+                       if (_RE_RATE.search(o).group(1)
+                           if _RE_RATE.search(o) else "?") == light), None)
+        _or_txt = ""
+        if _other:
+            _m = re.search(r"理由[:：]\s*(.+?)(?:\n|$)", _other)
+            if _m:
+                _or_txt = _m.group(1).strip()[:80]
+        note = ("⚠️ **区间**：%s（采样 %s，%d 次）\n"
+                "   · 正文用**最保守**的「%s」（以风控数字为准）\n"
+                "   · 另一份「%s」的理由：%s"
+                % (rate_line, dist, len(outs), heavy, light,
+                   _or_txt or "（未取到）"))
     # 把正文首行的 `评级: xxx` 换成区间（正文取的是最保守那份，首行会写成单值）
     # ⚠️ 本文件的 `_RE_RATE` 是 `(\S+)` ⇒ **不吃行尾换行** ⇒ 替换串**不要补 `\n`** ✗
     #   （补了会多一个空行：实测 body 变成 4 行而非 3 行）
