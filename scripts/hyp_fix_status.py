@@ -119,7 +119,12 @@ def main():
         if not s.startswith("|"):
             continue
         parts = s.split("|")
-        if len(parts) < 9:
+        # 🔴 2026-12-03：**跳过已破损行**（列数 ≠ 9）✗
+        #   破损行的 `parts[7]` 只是备注的**第一段** ⇒ 往里追加会
+        #     把内容塞进**中间**，进一步破坏结构 ✗
+        #   ⇒ 只处理**结构完好**的行（9 列），破损行交给
+        #     `hyp_repair_table.py` 先修 ✓
+        if len(parts) != 9:
             continue
         hid = parts[1].strip()
         hit = next((f for f in FIXES if f[0] == hid), None)
@@ -133,9 +138,16 @@ def main():
             continue
         parts[6] = " %s " % new
         # 备注列（p[7]）末尾追加，保留原有换行符
+        # 🔴 2026-12-03：**必须转义 `|`** ✗
+        #   事故：备注里写 `|日收益|` / `|Δunrealized|` ⇒ `|` 被当成
+        #     **表格列分隔符** ⇒ 表格被切成 15 列、备注**截断** ✗
+        #     实测 H-003 → 15 列、H-008 → 11 列（正常 9 列）✗
+        #   ⇒ 写入前把 `|` 换成**全角 `｜`** ✓
+        _note_safe = str(note).replace("|", "｜")
         note_cell = parts[7]
         trail = "\r" if note_cell.endswith("\r") else ""
-        parts[7] = note_cell.rstrip("\r").rstrip() + "<br>" + note + trail + " "
+        parts[7] = (note_cell.rstrip("\r").rstrip() + "<br>"
+                    + _note_safe + trail + " ")
         lines[i] = "|".join(parts)
         done.append("%s：%s → **%s**" % (_id, old, new))
 
