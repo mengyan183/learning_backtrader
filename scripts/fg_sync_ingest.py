@@ -113,9 +113,44 @@ def _safe_extract(tf, dest):
     return out
 
 
+#: 撞 `.git/index.lock` 时的重试（次数, 基础间隔秒）✓
+_LOCK_RETRY = 6
+_LOCK_SLEEP = 0.8
+
+
 def _git(repo, *args, input=None):
-    return subprocess.run(["git", "-C", repo, *args], input=input,
-                          capture_output=True, text=True, timeout=60)
+    """git 调用；撞 `.git/index.lock` 时**有限重试** ✓
+
+    🔴 2026-12-03：**锁重试** ✗
+      事故（两个包同时到达时必现）：
+        ① 两个 watcher 进程同时 `git commit` ⇒ 一个拿锁、一个撞
+           `index.lock` 失败 ✗
+        ② 失败后走「自动回滚」`git checkout HEAD -- <files>`
+           ⇒ **撞同一个锁**，回滚也失败 ✗
+        ③ 留下「文件已写入 + 已 staged」的**脏工作区** ✗
+        ④ 下次同步第一步 `_dirty_paths` 冲突检查 ⇒
+           报「与 Mac 本地未提交修改冲突」⇒ **中止** ✗
+        ⑤ ⇒ **所有后续包全被挡住**（连修复脚本都发不进来）✗
+           ⇒ 自愈只能靠人工删锁 + 手工 commit ✗
+      ⇒ 加**有限重试**：撞锁 ⇒ 递增退避再试，最多 `_LOCK_RETRY` 次 ✓
+        锁是**瞬时**的（另一进程提交完就释放）⇒ 通常 1~2 次就过 ✓
+        重试覆盖 `commit` **和** `checkout` ⇒ 要么都成功、要么状态干净 ✓
+    ⚠️ **不做 `git stash`** ✗ —— 那会把用户未提交的改动藏起来，
+       万一 `stash pop` 失败就**永久留在 stash 里** ⇒ 比「中止」更危险 ✗
+    ⚠️ 非锁类失败**立即返回**（不重试）⇒ 不掩盖真实错误 ✓
+    """
+    last = None
+    for _i in range(_LOCK_RETRY):
+        last = subprocess.run(["git", "-C", repo, *args], input=input,
+                              capture_output=True, text=True, timeout=60)
+        if last.returncode == 0:
+            return last
+        _err = (last.stderr or "") + (last.stdout or "")
+        if "index.lock" not in _err:
+            return last                       # 不是锁问题 ⇒ 原样返回 ✓
+        if _i + 1 < _LOCK_RETRY:
+            time.sleep(_LOCK_SLEEP * (_i + 1))     # 递增退避 ✓
+    return last
 
 
 def _head_short(repo):
