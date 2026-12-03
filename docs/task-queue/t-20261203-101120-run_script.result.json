@@ -1,0 +1,16 @@
+{
+  "id": "t-20261203-101120-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "hyp_fix_status.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"hyp_fix_status.py\", \"args\": [\"--apply\"], \"stdout\": \"文件 119 行\\n\\n### 待改 1 条\\n  ✅ H-013：expired → **open**\\n\\n### 跳过 6 条\\n  ⚠️ H-003：old == new（'adopted'）⇒ **跳过**（防重复追加）\\n  ⚠️ H-008 状态是 'expired'（期望 'open'）⇒ **跳过**（防误改）\\n  ⚠️ H-053 状态是 'expired'（期望 'adopted'）⇒ **跳过**（防误改）\\n  ⚠️ H-061 状态是 'observed'（期望 'adopted'）⇒ **跳过**（防误改）\\n  ⚠️ H-063 状态是 'observed'（期望 'adopted'）⇒ **跳过**（防误改）\\n  ⚠️ H-074 状态是 'observed'（期望 'adopted'）⇒ **跳过**（防误改）\\n\\n✅ 已写入\\n✅ [main f25ef80a] chore(hypotheses): 复核修正 H-013（1 条）\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-03T10:12:29",
+  "finished_at": "2026-12-03T10:12:29",
+  "duration_s": 0.68
+}
