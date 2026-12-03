@@ -1,9 +1,0 @@
-{
-  "id": "t-20261202-193421-run_script",
-  "action": "run_script",
-  "params": {
-    "script": "hyp_verify.py"
-  },
-  "status": "pending",
-  "created_at": "2026-12-02T19:34:21"
-}
