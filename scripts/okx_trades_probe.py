@@ -128,16 +128,34 @@ def s_apply(fills, apply):
         print("     ⇒ 可能是 OKX 只保留 3 个月、或该笔是**强平**（走"
               " `/trade/orders-history` 而非 fills）")
         return
+    # 🔴 2026-12-04：**按方向聚合为净额，不照抄 8 条 fill** ✗
+    #   实测 12-03 的 8 条 fill 里：
+    #     · `sell 7.601e-05`（4.09 USDT）是**手续费扣币**，不是成交 ✗
+    #     · 其余是**一笔大单的撮合碎片**，不是 8 次操作 ✗
+    #   ⇒ 照抄会让「卖出总量」虚增、且 `merge_trades` 对账更难 ✗
+    #   ⇒ **按方向聚合**：`derived` 反推的是**净数量变化**（-0.01495），
+    #     2 条净额正好匹配 ✓
+    #   ⚠️ `reason` 用 `okx_fills_agg`（自证是聚合的）—— `merge_trades`
+    #     **不解析 `reason`**（已 grep 确认）⇒ 可自由取值 ✓
     exist = TRADE_LOG.read_text(encoding="utf-8").splitlines()
     rows = []
-    for d, inst, side, qty, px in btc:
-        line = "%s,%s,%s,%g,%g,okx_fills" % (d, inst, side, qty, px)
+    for side in ("buy", "sell"):
+        grp = [f for f in btc if f[2] == side]
+        if not grp:
+            continue
+        q = sum(x[3] for x in grp)
+        amt = sum(x[3] * x[4] for x in grp)
+        if q <= 0:
+            continue
+        line = "%s,%s,%s,%g,%.2f,okx_fills_agg" % (
+            grp[0][0], grp[0][1], side, q, amt / q)
         dup = any((r.split(",")[:3] == line.split(",")[:3]) for r in exist)
         if dup:
             print("  ⏭ 已存在，跳过：%s" % line)
             continue
         rows.append(line)
-        print("  %s %s" % ("✅ 待追加" if apply else "📝 dry-run", line))
+        print("  %s %s  ← 聚合 %d 条"
+              % ("✅ 待追加" if apply else "📝 dry-run", line, len(grp)))
     if not rows:
         print("  （无需追加）")
         return
