@@ -1,0 +1,9 @@
+{
+  "id": "t-20261204-144304-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "watcher_origin.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-04T14:43:04"
+}
