@@ -129,6 +129,15 @@ scripts/Data/
 
 # MT-62 富途成交流水（账户隐私，只在本地落盘，不进 git/sync）
 Data/trade_log_futu.csv
+# 🔴 2026-12-04：**补上漏网的手工账本** ✗
+#   事故：`trade_log.csv` **被 git 跟踪**（`ls-files` 有它），而它的三个兄弟
+#     （`futu` / `derived` / `merged`）**都被忽略** ✗
+#   根因：MT-62 只加了 `futu`，**漏了手工账本** ⇒ 后来我误以为「它该入库」，
+#     写了 `commit_trade_log.py` 把 12-03 的成交推上了 gitee ✗
+#   ⇒ `Data/` 的**数据文件**一律只存 Mac 本地（用户 2026-12-04 明确）✓
+#   ⚠️ `Data/state.json` / `realtime_state.json` 虽在此列但**仍被跟踪** ⇒
+#      是「先提交后忽略」的历史遗留，已跟踪的文件不受 gitignore 影响 ✗
+Data/trade_log.csv
 # MT-63 每日链重算的对账视图（运行态，每日刷新；merged 含 futu 隐私 ⇒ 均不进库）
 Data/trade_log_derived.csv
 Data/trade_log_merged.csv

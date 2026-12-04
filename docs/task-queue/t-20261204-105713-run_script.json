@@ -1,0 +1,9 @@
+{
+  "id": "t-20261204-105713-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "untrack_trade_log.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-04T10:57:13"
+}
