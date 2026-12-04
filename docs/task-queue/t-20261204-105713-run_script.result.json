@@ -1,0 +1,13 @@
+{
+  "id": "t-20261204-105713-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "untrack_trade_log.py"
+  },
+  "status": "failed",
+  "rc": 1,
+  "output": "{\"ok\": false, \"rc\": 1, \"script\": \"untrack_trade_log.py\", \"args\": [], \"stdout\": \"① `Data/trade_log.csv` **仍被跟踪** ⇒ 执行 `git rm --cached`\\n   本地文件：存在（1 KB）\\n② ✅ 已停止跟踪（本地文件**保留**）\\n③ ✅ 已被 .gitignore 覆盖：.gitignore:140:Data/trade_log.csv\\tData/trade_log.csv\\n❌ commit 失败：On branch main | Your branch is up to date with 'origin/main'. |  | Changes not staged for commit: |   (use \\\"git add/rm <file>...\\\" to update what will be committed) |   (use \\\"git restore <file>...\\\" to discard changes in working directory) | \\tmodified:   Data/brief_check_history.jsonl | \\tmodified:   \\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-04T10:58:32",
+  "finished_at": "2026-12-04T10:58:34",
+  "duration_s": 1.26
+}
