@@ -1,0 +1,13 @@
+{
+  "id": "t-20261204-104402-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "commit_trade_log.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"commit_trade_log.py\", \"args\": [], \"stdout\": \"① 待提交：M Data/trade_log.csv\\n   暂存区：（空）\\n② ✅ [main 7e8b6da5] data(trade_log): 补记 2026-12-03 BTC-USDT 净额成交（buy 0.045 / sell 0.059952，来自 OKX fills-history 聚合\\n③ ⚠️ push 失败（提交已在本地，下次会带上）：gh auth git-credential get: gh: command not found | fatal: could not read Username for 'https://github.com': Device not configured\\n\\n⇒ 现在 `Data/trade_log.csv` 在 HEAD 里了 ⇒ `merge_trades --audit` 应能对上 ✓\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-04T10:45:08",
+  "finished_at": "2026-12-04T10:45:10",
+  "duration_s": 1.89
+}
