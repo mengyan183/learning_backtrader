@@ -440,6 +440,20 @@ def sync_okx(accounts, positions, date):
     sec_mv, cash_from_details = _okx_split_equity(data)
     if cash_from_details is not None:
         cash = cash_from_details
+    # 🔴 2026-12-04：**「含借币负债」改成条件文案** ✗
+    #   事故：12-03 借币**已还清**（`isoEq=0`、`USDT cashBal=1263.90` 为正），
+    #     而 note 仍硬写「含借币负债，净值≈USDT 余额」✗
+    #   ⇒ 简报照抄 ⇒ 读者以为还欠钱 ✗
+    #   **判据 = 任一币种 `cashBal < 0`**（借来的币余额为负）✓
+    #   ⚠️ **不能用 `isoEq == 0` 判** —— 那是「逐仓权益」，
+    #      不开逐仓合约就为 0，**不代表无负债** ✗
+    #   ⚠️ 也不能用「`cashBal` 缺失」判 —— 缺失 ≠ 有负债 ✗
+    _details = data.get("details") or []
+    _debt_ccy = [str(d.get("ccy")) for d in _details
+                 if (_f(d.get("cashBal"), 0.0) or 0.0) < 0]
+    _debt_txt = (("含借币负债（%s），净值≈USDT 余额" % "/".join(_debt_ccy))
+                 if _debt_ccy else "无负债，净值=各币种市值合计")
+
     accounts.loc[len(accounts)] = [
         date, "crypto", round(total_eq, 2),
         # 🔴 2026-11-02 用户裁定：`securities_mv` **永远留空** ✓ ——
@@ -455,8 +469,8 @@ def sync_okx(accounts, positions, date):
         "", "", "USDT",
         # note 里写清「为什么没有证券/现金拆分」✓
         # —— 否则以后看 `accounts.csv` 会疑惑 crypto 这列为什么是空的 ✗
-        _tag_date_basis("OKX 动态同步；含借币负债，净值≈USDT 余额，"
-                        "BTC 市值见 positions", date)]
+        _tag_date_basis("OKX 动态同步；%s；BTC 市值见 positions" % _debt_txt,
+                        date)]
 
     try:
         poss = _okx_request(creds, "/api/v5/account/positions")
@@ -490,6 +504,36 @@ def sync_okx(accounts, positions, date):
                                          round(price, 4),
                                          round(cost, 4), round(notional, 2), round(notional, 2),
                                          "", "system", "USDT"]
+
+    # 🔴 2026-12-04：**现货余额也当持仓** ✗
+    #   事故：12-03 借币还清后，BTC 从「杠杆仓位（margin position）」
+    #     变成「现货余额（spot balance）」⇒ `/account/positions` **返回 0 条** ✗
+    #     ⇒ `positions.csv` 里 BTC 行**消失** ⇒ 简报显示「只剩 YINN」✗
+    #     ⇒ 有效敞口少算 794（0.014988 × 53000）⇒ 杠杆 1.11（实际 1.21）✗
+    #   ⚠️ **只在「杠杆归零」时出现** ⇒ 恰恰是**风险降低**时持仓消失 ✗
+    #      而读者第一反应是「我的 BTC 呢？」✗
+    #   ⇒ **追加** `balance.details` 里「有余额但不在 positions 里」的币种 ✓
+    #     ⚠️ **追加而不是替换** —— 部分还债时 `pos`（杠杆部分）与
+    #       `cashBal`（净余额）不一致，全量替换会**改变历史口径** ✗
+    #     ⚠️ 成本**反推不出**（现货 `upl=0`）⇒ 用现价、`name` 标「成本未知」
+    #       ⇒ 浮亏显示 0 是**诚实的**（确实不知道），不是 bug ✓
+    #     ⚠️ `eq < 1 USDT` 的微量币跳过（实测 SOL 9.4e-07 / DOGE 5.6e-07
+    #       会变成 0.0000 的噪声行）✗
+    _covered = {str(r["symbol"]).split("-")[0].upper()
+                for _, r in positions.iterrows()} if len(positions) else set()
+    for _d in _details:
+        _ccy = str(_d.get("ccy") or "").upper()
+        if not _ccy or _ccy == "USDT" or _ccy in _covered:
+            continue
+        _qty = _f(_d.get("cashBal"), 0.0)
+        _eq = _f(_d.get("eq"), 0.0)
+        if _qty <= 0 or _eq < 1.0:
+            continue
+        _px = round(_eq / _qty, 4)
+        positions.loc[len(positions)] = [
+            date, "crypto", _ccy, "%s 现货余额（成本未知）" % _ccy,
+            round(_qty, 8), _px, _px, round(_eq, 2), round(_eq, 2),
+            "", "system", "USDT"]
     return accounts, positions
 
 

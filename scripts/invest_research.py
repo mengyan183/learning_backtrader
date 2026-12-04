@@ -500,6 +500,11 @@ def build_snapshot():
             "securities_mv": float(r["securities_mv"]) if pd.notna(r.get("securities_mv")) else None,
             "cash": float(r["cash"]) if pd.notna(r.get("cash")) else None,
             "date": str(r["date"].date()),
+            # 🔴 2026-12-04：**带上 `note`** ✗
+            #   12-03 借币已还清，但简报硬编码「含借币负债」⇒ 说错 ✗
+            #   `sync_positions.py` 已把负债状态写进 note（「无负债…」/
+            #     「含借币负债…」）⇒ 这里透传，显示时照抄判断 ✓
+            "note": str(r.get("note") or ""),
         }
     snap["accounts_detail"] = detail
 
@@ -1936,7 +1941,20 @@ def build_snapshot_lines(snap):
             # ⇒ 改成一句「含借币负债」✓（比硬凑数字对 ✓）
             _mv, _cash = v.get("securities_mv"), v.get("cash")
             if k == "crypto":
-                seg += "（**含借币负债**，净值≈USDT 余额）"
+                # 🔴 2026-12-04：**从 note 读负债状态** ✗
+                #   原来硬编码「含借币负债，净值≈USDT 余额」⇒
+                #     12-03 借币已还清（`isoEq=0`、USDT cashBal 为正），
+                #     简报仍说「含借币负债」⇒ 读者以为还欠钱 ✗
+                #   ⇒ `sync_positions.py` 改成条件文案后，这里**照抄**，
+                #     不再自己猜 ✓（判据在数据源，不在显示层）
+                _n = str(v.get("note") or "")
+                if "含借币负债" in _n:
+                    seg += "（**含借币负债**，净值≈USDT 余额）"
+                elif "无负债" in _n:
+                    seg += "（**无负债**，净值=各币种市值合计）"
+                else:
+                    # 旧快照没这句 ⇒ 不承诺有无负债 ✓
+                    seg += "（净值≈账户权益；负债状态见 note）"
             elif _mv is not None or _cash is not None:
                 seg += "（证券%s / 现金%s）" % (
                     "—" if _mv is None else "%.0f" % _mv,
