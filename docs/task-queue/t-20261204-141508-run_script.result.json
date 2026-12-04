@@ -1,0 +1,13 @@
+{
+  "id": "t-20261204-141508-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "gh_env_diag.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"gh_env_diag.py\", \"args\": [], \"stdout\": \"============================================================\\n### ⓿ 清理冗余脚本\\n  ✅ 已删 scripts/push_diag.py\\n  ✅ 已删 scripts/queue_allow/push_diag.py\\n\\n### ① run_script 进程环境\\n  sys.executable = /Users/xingguo/learning_backtrader/.venv/bin/python\\n  PATH = /bin:/usr/bin\\n  SHELL = （空）\\n  launchd?  （无法判断）\\n\\n### ② 当前进程 which\\n  gh       **None** ⚠️\\n  git      /usr/bin/git\\n  python3  /usr/bin/python3\\n  curl     /usr/bin/curl\\n\\n### ③ gh 的常见位置\\n  /usr/local/bin/gh            ✅ 存在\\n  /opt/homebrew/bin/gh         ❌ 无\\n  /usr/bin/gh                  ❌ 无\\n  ~/.local/bin/gh              ❌ 无\\n  ~/.gh/bin/gh                 ❌ 无\\n  ⇒ 找到 **1** 个\\n\\n### ④ 登录 shell 里的 which gh\\n  /bin/zsh -lc:\\n     /usr/local/bin/gh\\n     PATH=/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cr\\n  /bin/bash -lc:\\n     /usr/local/bin/gh\\n     PATH=/Users/xingguo/anaconda3/bin:/Users/xingguo/anaconda3/condabin:/usr/local/bin:/System/Cryptexes/App/usr/b\\n\\n### ⑤ LaunchAgent plist\\n  com.xingguo.fg-sync-watcher.plist ⇒ **EnvironmentVariables: 无（继承 launchd 默认）**\\n  com.xingguo.fg-sync-watcher.plist ⇒ **EnvironmentVariables: 无（继承 launchd 默认）**\\n\\n### ⑥ /tmp/fg_sync_watcher.log 里的 push / gh\\n  命中 **0** 行，最近 5 行：\\n\\n### ⑦ credential.helper（**含来源**）\\n  file:/Library/Developer/CommandLineTools/usr/share/git-core/gitconfig\\tosxkeychain\\n  file:.git/config\\t\\n  file:.git/config\\t!gh auth git-credential\\n  ⇒ **空值**那一行 = `credential.helper =`（**清空**继承的 osxkeychain）✗\\n\\n### ⑧ 真实 push 预演（**不清空 helper**）\\n  退出码 **128**\\n  | gh auth git-credential get: gh: command not found\\n  | fatal: could not read Username for 'https://github.com': terminal prompts disabled\\n\\n  未推送提交数：\\n     **0** 个\\n\\n============================================================\\n判定表：\\n  ③/④ 找到 gh 但 ② 没有 ⇒ **PATH 差异** ⇒ 在脚本里显式加绝对路径 ✓\\n  ④ 也没有 gh           ⇒ **gh 真的没装** ⇒ push 靠 osxkeychain ✓\\n  ⑦ 有空值 helper        ⇒ **主动清空了 osxkeychain** ⇒ 删掉那行即可 ✓\\n  ⑧ rc=0                ⇒ push **本来就能成功** ⇒ 之前的失败是 `-c helper=` 造成的 ✗\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-04T14:16:30",
+  "finished_at": "2026-12-04T14:16:32",
+  "duration_s": 1.64
+}
