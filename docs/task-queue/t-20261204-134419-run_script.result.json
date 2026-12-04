@@ -1,0 +1,13 @@
+{
+  "id": "t-20261204-134419-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "push_diag.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"push_diag.py\", \"args\": [], \"stdout\": \"============================================================\\n① git remote -v\\n   origin\\thttps://github.com/mengyan183/learning_backtrader.git (fetch)\\n   origin\\thttps://github.com/mengyan183/learning_backtrader.git (push)\\n   ⇒ push URL **1** 个 ✓\\n\\n② remote.origin.url / pushurl（**全部取值**）\\n   remote.origin.url        ['https://github.com/mengyan183/learning_backtrader.git']\\n      host = github.com\\n   remote.origin.pushurl    （无）\\n\\n③ url.<base>.insteadOf 重写规则\\n   （无）✓\\n\\n④ credential.helper（**含来源文件**）\\n   credential.helper\\n      file:/Library/Developer/CommandLineTools/usr/share/git-core/gitconfig\\tosxkeychain\\n      file:.git/config\\t\\n      file:.git/config\\t!gh auth git-credential\\n   credential.https://github.com.helper\\n      （无）\\n   credential.https://gitee.com.helper\\n      （无）\\n   ⇒ 若 helper 是 `gh auth git-credential` 而 ⑤ `gh` 未装\\n     ⇒ **凭证助手失效** ⇒ https 推送拿不到用户名 ✗\\n\\n⑤ gh 命令\\n   which gh = None ⚠️ **未安装** ⇒ 但 credential.helper 引用了它\\n\\n⑥ push 目标\\n   push.default             （无）\\n   remote.pushDefault       （无）\\n   branch.main.remote       origin\\n   branch.main.merge        refs/heads/main\\n\\n⑦ 复现：`git push --dry-run origin HEAD:main`\\n   退出码 **128** ⚠️ 非零（但可能已推成功）\\n   | fatal: could not read Username for 'https://github.com': terminal prompts disabled\\n\\n============================================================\\n判定表：\\n  ② push URL > 1 个  ⇒ **一次 push 推多个** ⇒ 任一失败即非零 ✗\\n     ⇒ 修法：`git remote set-url --delete --push origin <失败的URL>` ✓\\n  ③ 有 insteadOf 重写 ⇒ 被悄悄改到 github ⇒ 查规则来源 ✓\\n  ④ helper 引用 gh 但 ⑤ gh 未装 ⇒ **凭证助手失效** ⇒ 建议换成 store/osxkeychain ✓\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-04T13:45:30",
+  "finished_at": "2026-12-04T13:45:31",
+  "duration_s": 0.92
+}
