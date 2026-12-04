@@ -1,0 +1,13 @@
+{
+  "id": "t-20261204-113711-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "cleanup_data_tracking.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"cleanup_data_tracking.py\", \"args\": [], \"stdout\": \"### ① 删除废弃脚本\\n  ✅ scripts/commit_trade_log.py\\n  ✅ scripts/queue_allow/commit_trade_log.py\\n  ✅ scripts/untrack_trade_log.py\\n  ✅ scripts/queue_allow/untrack_trade_log.py\\n\\n### ② 停止跟踪运行态 JSON（**保留本地文件**）\\n  ✅ Data/state.json（本地文件保留；gitignore 覆盖：是）\\n  ✅ Data/realtime_state.json（本地文件保留；gitignore 覆盖：是）\\n\\n### ③ 提交\\n  ✅ [main 90afd53b] chore(data): 删除废弃脚本 + 停止跟踪 state/realtime_state（数据只存 Mac 本地）\\n### ④ ⚠️ push 失败（提交在本地，下次会带上）：gh auth git-credential get: gh: command not found | fatal: could not read Username for 'https://github.com': Device not configured\\n\\n⇒ `Data/state.json` / `realtime_state.json` **本地文件未动** ✓\\n⇒ 远端不再跟踪它们 ⇒ `Data/` 的数据文件**全部只在 Mac** ✓\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-04T11:38:36",
+  "finished_at": "2026-12-04T11:38:40",
+  "duration_s": 3.97
+}
