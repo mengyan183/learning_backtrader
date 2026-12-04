@@ -40,6 +40,30 @@ READ_ALLOW = ("Data/raw/", "Data/features.csv", "evolution/",
 
 
 
+#: 需要补进 PATH 的目录 ✓
+#   🔴 2026-12-04：**launchd 的 PATH 极窄** ✗
+#     实测（Mac）：`run_script` 进程的 `PATH = /bin:/usr/bin` ✗
+#     ⇒ `/usr/local/bin` 里的工具**找不到** ✗
+#     具体事故：`credential.helper = !gh auth git-credential`（在 local `.git/config`）
+#       而 `gh` 装在 **`/usr/local/bin/gh`** ⇒ `git push` 报
+#       `gh: command not found` + `could not read Username` ⇒ **rc=128** ✗
+#     四组对照已证实：**只加 PATH 就能让 push 成功**（rc 128 → 0）✓
+#   ⚠️ **追加到末尾**，不插到最前 ✗ —— 免得改掉 `python` / `git` 的解析 ✓
+#   ⚠️ `/opt/homebrew/bin` 也加上（Apple Silicon Homebrew 的默认位置）✓
+_PATH_EXTRA = ("/usr/local/bin", "/opt/homebrew/bin")
+
+
+def _wide_env(base=None):
+    """在 `base`（或当前环境）的 PATH **末尾**补上 `_PATH_EXTRA` ✓"""
+    e = dict(os.environ if base is None else base)
+    parts = [p for p in (e.get("PATH") or "").split(":") if p]
+    for p in _PATH_EXTRA:
+        if p not in parts:
+            parts.append(p)
+    e["PATH"] = ":".join(parts)
+    return e
+
+
 def run(cmd, timeout, cwd=ROOT, env=None):
     """跑子进程并**统一捕获/解码** ✓ —— 原来散落 87 处的 `subprocess.run(...)` 收敛到这里。
 
@@ -48,10 +72,11 @@ def run(cmd, timeout, cwd=ROOT, env=None):
       不加会因中文输出 `UnicodeDecodeError` 崩掉 ✓
     · 🔴 **不吞异常** ✗ —— `TimeoutExpired` / `SubprocessError` / `OSError` 的
       处理每个调用点都不一样，必须留在原地 ✓
+    · 🔴 **PATH 自动加宽**（见 `_PATH_EXTRA`）✓ —— 否则 `git push` 找不到 `gh` ✗
     """
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
                           encoding="utf-8", errors="replace",
-                          timeout=timeout, env=env)
+                          timeout=timeout, env=_wide_env(env))
 
 
 

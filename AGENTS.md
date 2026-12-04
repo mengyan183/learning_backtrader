@@ -179,7 +179,16 @@ PYTHONIOENCODING=utf-8 py -3.10 scripts/pack_many.py <包名> <文件...> --patc
 cmd //c start "" "scripts\send_pkg.bat" <包名>
 
 # ③ 等 Mac 入库后拉回执（约 60~120 秒）
-git fetch origin && git log --oneline -3 origin/main
+# 🔴 **判定「已入库」只用 ls-remote** ✗ —— 不要用 `git log origin/main` ✗
+#   事故（2026-12-04）：`git fetch origin --prune` **静默不生效**
+#     （返回 0、无输出，但 `origin/main` 的 sha **没变**）✗
+#     ⇒ `git log origin/main` 看到的是**旧内容**
+#     ⇒ 我误判「包未入库」9 分钟，还建议用户 kill watcher ✗
+#   ⇒ 直接问远端，**绕过本地缓存** ✓
+git -c http.proxy=$P -c https.proxy=$P ls-remote origin refs/heads/main
+#   ⇒ 拿到的 sha 变了才叫「入库」✓ 再 `git fetch origin main --force` 取内容
+git -c http.proxy=$P -c https.proxy=$P fetch origin main --force
+git --no-pager log --oneline -3 origin/main
 ```
 
 - **回执**：任务结果在 `docs/task-queue/<任务id>.result.json`（`git show origin/main:...` 看）。
