@@ -1,0 +1,13 @@
+{
+  "id": "t-20261204-112519-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "untrack_trade_log.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"untrack_trade_log.py\", \"args\": [], \"stdout\": \"✅ `Data/trade_log.csv` 已不跟踪且无待提交 ⇒ 无需操作\\n   （本地文件是否存在：是）\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-04T11:26:44",
+  "finished_at": "2026-12-04T11:26:44",
+  "duration_s": 0.1
+}
