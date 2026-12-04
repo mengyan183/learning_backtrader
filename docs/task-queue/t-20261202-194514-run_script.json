@@ -1,9 +1,0 @@
-{
-  "id": "t-20261202-194514-run_script",
-  "action": "run_script",
-  "params": {
-    "script": "hyp_regress_h89.py"
-  },
-  "status": "pending",
-  "created_at": "2026-12-02T19:45:14"
-}
