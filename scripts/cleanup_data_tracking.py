@@ -53,10 +53,17 @@ _LOCK_SLEEP = 0.8
 
 
 def _git(*args):
+    # 🔴 2026-12-04：**必须传 `env=_wide_env()`** ✗
+    #   `run_script` 的 PATH 是 `/bin:/usr/bin`（launchd 极窄）⇒
+    #   `git push` 找不到 `/usr/local/bin/gh` ⇒ rc=128 ✗
+    #   ⇒ 复用 `queue_core._wide_env`（PATH 末尾补 `/usr/local/bin`）✓
+    from queue_core import _wide_env
+    _env = _wide_env()
     last = None
     for i in range(_LOCK_RETRY):
         last = subprocess.run(["git", "-C", str(REPO), *args],
-                              capture_output=True, text=True, timeout=60)
+                              capture_output=True, text=True, timeout=60,
+                              env=_env)
         if last.returncode == 0:
             return last
         _err = (last.stderr or "") + (last.stdout or "")

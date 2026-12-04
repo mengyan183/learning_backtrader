@@ -37,8 +37,13 @@ LOCK = os.path.join(ROOT, ".git", "index.lock")
 
 
 def _git(*args, timeout=180):
+    # 🔴 2026-12-04：**必须传 `env=_wide_env()`** ✗
+    #   `run_script` 的 PATH 是 `/bin:/usr/bin`（launchd 极窄）⇒
+    #   `git push` 找不到 `/usr/local/bin/gh` ⇒ rc=128 ✗
+    from queue_core import _wide_env
     return subprocess.run(["git", "-C", ROOT] + list(args),
-                          capture_output=True, text=True, timeout=timeout)
+                          capture_output=True, text=True, timeout=timeout,
+                          env=_wide_env())
 
 
 def _git_procs():

@@ -36,8 +36,15 @@ MSG = "chore: 按 .gitattributes 规范行尾为 LF"
 
 
 def _git(*args, timeout=180):
+    # 🔴 2026-12-04：**必须传 `env=_wide_env()`** ✗
+    #   `run_script` 的 PATH 是 `/bin:/usr/bin`（launchd 极窄）⇒
+    #   `git push` 找不到 `/usr/local/bin/gh` ⇒
+    #   `credential.helper = !gh auth git-credential` 失败 ⇒ rc=128 ✗
+    #   ⇒ 复用 `queue_core._wide_env`（PATH 末尾补 `/usr/local/bin`）✓
+    from queue_core import _wide_env
     return subprocess.run(["git", "-C", ROOT] + list(args),
-                          capture_output=True, text=True, timeout=timeout)
+                          capture_output=True, text=True, timeout=timeout,
+                          env=_wide_env())
 
 
 def _crlf_files():
