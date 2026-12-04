@@ -1,0 +1,16 @@
+{
+  "id": "t-20261204-103627-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "okx_trades_probe.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"okx_trades_probe.py\", \"args\": [\"--apply\"], \"stdout\": \"✅ creds 已加载（4 个键，**不打印内容**）\\n\\n### ① 最新持仓\\n  code=0 msg= | 条数 **0**\\n  ⇒ **确认无持仓**（BTC 已平）✓\\n\\n### ② 余额（看借币是否还清）\\n  code=0\\n     totalEq=2039.1436963988006  isoEq=0\\n     USDT   eq=1263.9042139564558 cashBal=1263.9042139564558 avail=663.9042139564558 upl=0\\n     BTC    eq=0.014988       cashBal=0.014988       avail=0.014988       upl=0\\n     SOL    eq=0.0000009376   cashBal=0.0000009376   avail=0.0000009376   upl=0\\n     DOGE   eq=0.0000005568   cashBal=0.0000005568   avail=0.0000005568   upl=0\\n\\n### ③ 成交明细（fills-history）\\n  SPOT   code=0 | 条数 **6**\\n  MARGIN code=0 | 条数 **2**\\n  SWAP   code=0 | 条数 **0**\\n\\n  ⇒ 12-02 之后的成交 **8** 条\\n     2026-12-03 BTC-USDT         buy  qty=0.015        px=53000\\n     2026-12-03 BTC-USDT         sell qty=7.601e-05    px=53816.4\\n     2026-12-03 BTC-USDT         sell qty=0.0299       px=52939.8\\n     2026-12-03 BTC-USDT         buy  qty=0.0128855    px=53000\\n     2026-12-03 BTC-USDT         buy  qty=0.0111677    px=53000\\n     2026-12-03 BTC-USDT         buy  qty=0.00594685   px=53000\\n     2026-12-03 BTC-USDT         sell qty=0.027276     px=54293.8\\n     2026-12-03 BTC-USDT         sell qty=0.0027       px=54293.8\\n\\n### ④ 补记到 trade_log.csv\\n  ✅ 待追加 2026-12-03,BTC-USDT,buy,0.045,53000.00,okx_fills_agg  ← 聚合 4 条\\n  ✅ 待追加 2026-12-03,BTC-USDT,sell,0.059952,53617.91,okx_fills_agg  ← 聚合 4 条\\n\\n  ✅ 已追加 2 行到 trade_log.csv\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-04T10:37:56",
+  "finished_at": "2026-12-04T10:38:01",
+  "duration_s": 5.27
+}
