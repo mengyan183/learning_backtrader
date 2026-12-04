@@ -27,3 +27,5 @@ date,symbol,action,quantity,price,reason
 2026-06-25,YINN,buy,50.0,20.00,manual
 2026-10-01,BTC,sell,0.0299,,reconstructed
 2026-10-01,BTC-USDT,buy,0.029976,83429.7,reconstructed
+2026-12-03,BTC-USDT,buy,0.045,53000.00,okx_fills_agg
+2026-12-03,BTC-USDT,sell,0.059952,53617.91,okx_fills_agg
