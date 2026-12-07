@@ -536,13 +536,34 @@ def sync_okx(accounts, positions, date):
         if not _ccy or _ccy == "USDT" or _ccy in _covered:
             continue
         _qty = _f(_d.get("cashBal"), 0.0)
-        _eq = _f(_d.get("eq"), 0.0)
-        if _qty <= 0 or _eq < 1.0:
+        # 🔴 2026-12-07：**门槛必须用 `eqUsd`，不能用 `eq`** ✗
+        #   实测（Mac，2026-12-07 探针）：
+        #     BTC  eq=**0.029976**（**币数**）  eqUsd=**1428.40**（USDT）✗
+        #     USDT eq=633.9042（**金额**）      eqUsd=633.44
+        #     SOL  eq=9.376e-07                eqUsd=0.0000575
+        #   ⇒ `eq` 语义**不统一**（稳定币=金额、其余=币数）✗
+        #     用 `eq < 1.0` 挡微量币 ⇒ **把 BTC 也挡了** ✗
+        #     （这就是 12-04 起 `positions.csv` 一直缺 BTC 行的真根因）
+        #   ⇒ 改用 `eqUsd`（**统一 USDT 计价**）✓
+        #     BTC 1428 > 1 ⇒ 通过；SOL/DOGE 0.00006 < 1 ⇒ 跳过 ✓
+        _usd = _f(_d.get("eqUsd"), None)
+        if _usd is None:
+            # 老接口/异常返回没有 `eqUsd` ⇒ **不猜**，跳过并提示 ✓
+            print("[okx] ⚠️ %s 缺 eqUsd ⇒ 跳过（不猜市值）" % _ccy)
             continue
-        _px = round(_eq / _qty, 4)
+        if _qty <= 0 or _usd < 1.0:
+            continue
+        _px = round(_usd / _qty, 4)
+        # 🔴 2026-12-07：**成本用 `accAvgPx`** ✗
+        #   实测：`accAvgPx=47495.26` ⇒ OKX **有**平均成本 ✗
+        #   我原来写「成本未知」是错的 ✗
+        #   ⚠️ 取不到时**才**标「成本未知」（不拿现价冒充成本）✓
+        _cost = _f(_d.get("accAvgPx"), None)
+        _nm = ("%s 现货余额" % _ccy) if _cost else ("%s 现货余额（成本未知）" % _ccy)
+        _cost_v = round(_cost, 4) if _cost else _px
         positions.loc[len(positions)] = [
-            date, "crypto", _ccy, "%s 现货余额（成本未知）" % _ccy,
-            round(_qty, 8), _px, _px, round(_eq, 2), round(_eq, 2),
+            date, "crypto", _ccy, _nm,
+            round(_qty, 8), _px, _cost_v, round(_usd, 2), round(_usd, 2),
             "", "system", "USDT"]
     return accounts, positions
 
