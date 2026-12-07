@@ -1968,6 +1968,21 @@ def build_snapshot_lines(snap):
                 _ccash = v.get("cash")
                 seg += "；**币%.0f** / 现金%s" % (
                     _cmv, "—" if _ccash is None else "%.0f" % _ccash)
+                # 🔴 2026-12-07：**标出「净值 ≠ 币 + 现金」的缺口** ✗
+                #   事故（12-04 快照）：显示 `净值1983（无负债）；币0 / 现金1264`
+                #     ⇒ **1983 ≠ 0 + 1264**，差 719 没着落 ✗
+                #     而 719 正好是 BTC（0.014988 × ~47160）✗
+                #   根因：`positions.csv` 那天**缺 BTC 行**
+                #     （`sync_positions.py` 的提前 return bug，12-07 才修）
+                #   ⇒ 缺口 > 净值 1% 时**显式标出** ⇒ 读者一眼看出「有仓位没归因」✓
+                #   ⚠️ 不猜缺的是哪只 —— 只报金额 ✓
+                #   ⚠️ **现金未知（None）时不校验** ✗ —— 实测会误报
+                #     （`cash=None` 被当 0 ⇒ 缺口 = 净值 − 币 ⇒ 凭空多出 1276）✗
+                _cnet = float(v.get("net_value") or 0)
+                if _ccash is not None:
+                    _cgap = _cnet - _cmv - float(_ccash)
+                    if abs(_cgap) > max(1.0, 0.01 * abs(_cnet)):
+                        seg += "｜⚠️ **未归因%.0f**（持仓缺行）" % _cgap
             elif _mv is not None or _cash is not None:
                 seg += "（证券%s / 现金%s）" % (
                     "—" if _mv is None else "%.0f" % _mv,
