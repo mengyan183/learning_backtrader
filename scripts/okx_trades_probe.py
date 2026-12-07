@@ -137,18 +137,23 @@ def s_apply(fills, apply):
     #     2 条净额正好匹配 ✓
     #   ⚠️ `reason` 用 `okx_fills_agg`（自证是聚合的）—— `merge_trades`
     #     **不解析 `reason`**（已 grep 确认）⇒ 可自由取值 ✓
+    # 🔴 2026-12-07：**必须按 (日期, 标的, 方向) 分组** ✗
+    #   事故：原来只按 `side` 分组 ⇒ 12-03 和 12-05 两天的成交被
+    #     **聚合成一条**（日期取 `grp[0][0]` = 12-03）✗
+    #   实测（2026-12-07 探针）：12-03 有 8 笔、**12-05 还有 1 笔**
+    #     `buy 0.015 @ 42000` ⇒ 若混在一起，12-05 那笔会被算进 12-03 ✗
+    #   ⇒ 用 `(date, instId, side)` 作分组键 ✓
     exist = TRADE_LOG.read_text(encoding="utf-8").splitlines()
     rows = []
-    for side in ("buy", "sell"):
-        grp = [f for f in btc if f[2] == side]
-        if not grp:
-            continue
+    _groups = {}
+    for _f in btc:
+        _groups.setdefault((_f[0], _f[1], _f[2]), []).append(_f)
+    for (d, inst, side), grp in sorted(_groups.items()):
         q = sum(x[3] for x in grp)
         amt = sum(x[3] * x[4] for x in grp)
         if q <= 0:
             continue
-        line = "%s,%s,%s,%g,%.2f,okx_fills_agg" % (
-            grp[0][0], grp[0][1], side, q, amt / q)
+        line = "%s,%s,%s,%g,%.2f,okx_fills_agg" % (d, inst, side, q, amt / q)
         dup = any((r.split(",")[:3] == line.split(",")[:3]) for r in exist)
         if dup:
             print("  ⏭ 已存在，跳过：%s" % line)
