@@ -1,0 +1,13 @@
+{
+  "id": "t-20261207-155702-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_1204_snapshot.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"probe_1204_snapshot.py\", \"args\": [], \"stdout\": \"============================================================\\n### ① `positions.csv` 的 2026-12-04\\n  总行数 244 | 日期范围 2026-09-22 → 2026-12-04 | 唯一日 **49**\\n  最后 4 个日期：2026-12-01, 2026-12-02, 2026-12-03, 2026-12-04\\n\\n  **2026-12-04 共 1 行**：\\n     stock      三倍做多富时中国ETF-Direxion               qty=157          px=18.2       cost=26.82      mv=2857.4\\n\\n  ⇒ **有没有 BTC 行：**没有** ✗** （「未归因」文案方向正确 ✓）\\n\\n### ③ `accounts.csv` 的 2026-12-04\\n     crypto   净值=1983.15    cash=1263.9     mv=nan\\n        note: OKX 动态同步；无负债，净值=各币种市值合计；BTC 市值见 positions；日期口径=美东交易日\\n     stock    净值=5716.77    cash=2859.37    mv=2857.4\\n        note: 富途动态同步；净购买力=0.0；日期口径=美东交易日\\n\\n### ② OKX `/trade/fills-history` 最近成交\\n  SPOT   code=0 | 条数 7\\n  MARGIN code=0 | 条数 2\\n  SWAP   code=0 | 条数 0\\n\\n  ⇒ 12-03 之后成交 **9** 条：\\n     2026-12-03 17:48  BTC-USDT       sell sz=0.0027       px=54293.8\\n     2026-12-03 17:48  BTC-USDT       sell sz=0.027276     px=54293.8\\n     2026-12-03 17:52  BTC-USDT       buy  sz=0.00594685   px=53000\\n     2026-12-03 17:52  BTC-USDT       buy  sz=0.01116769   px=53000\\n     2026-12-03 17:52  BTC-USDT       buy  sz=0.01288546   px=53000\\n     2026-12-03 17:59  BTC-USDT       sell sz=0.0299       px=52939.8\\n     2026-12-03 18:09  BTC-USDT       sell sz=0.00007601   px=53816.4\\n     2026-12-03 18:35  BTC-USDT       buy  sz=0.015        px=53000\\n     2026-12-05 07:09  BTC-USDT       buy  sz=0.015        px=42000\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-07T15:58:06",
+  "finished_at": "2026-12-07T15:58:08",
+  "duration_s": 2.49
+}
