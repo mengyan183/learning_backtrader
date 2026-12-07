@@ -472,15 +472,25 @@ def sync_okx(accounts, positions, date):
         _tag_date_basis("OKX 动态同步；%s；BTC 市值见 positions" % _debt_txt,
                         date)]
 
+    # 🔴 2026-12-07：**positions 失败不能提前 return** ✗
+    #   事故（12-04 快照）：`accounts` 写对了（「无负债」文案生效 ✓），
+    #     但 `positions.csv` 里**没有 BTC** ✗
+    #   根因：下面「现货余额追加」的逻辑写在**这两个 return 之后** ⇒
+    #     `/account/positions` 一失败（或 code≠0）就提前返回 ⇒
+    #     **现货追加永远不执行** ✗
+    #   ⇒ 改成：失败只打日志、**不 return** ⇒ 杠杆仓位为空，
+    #     但**现货追加照常跑** ✓
+    #   ⚠️ 安全：杠杆仓位不在 `details` 里以**正余额**出现
+    #     （借币买 ⇒ cashBal 为 0 或负）⇒ 不会重复计入 ✓
+    poss = None
     try:
         poss = _okx_request(creds, "/api/v5/account/positions")
     except Exception as e:
         print(f"[okx] get_positions 失败: {e}")
-        return accounts, positions
-    if poss.get("code") != "0":
+    if poss is not None and poss.get("code") != "0":
         print(f"[okx] get_positions 错误: code={poss.get('code')} msg={poss.get('msg')}")
-        return accounts, positions
-    for pos in poss.get("data") or []:
+        poss = None
+    for pos in (poss or {}).get("data") or []:
         inst = pos.get("instId", "")
         inst_type = pos.get("instType", "") or ""
         qty_raw = _f(pos.get("pos", 0))

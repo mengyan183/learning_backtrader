@@ -1949,18 +1949,50 @@ def build_snapshot_lines(snap):
                 #     不再自己猜 ✓（判据在数据源，不在显示层）
                 _n = str(v.get("note") or "")
                 if "含借币负债" in _n:
-                    seg += "（**含借币负债**，净值≈USDT 余额）"
+                    seg += "（**含借币负债**）"
                 elif "无负债" in _n:
-                    seg += "（**无负债**，净值=各币种市值合计）"
+                    seg += "（**无负债**）"
                 else:
                     # 旧快照没这句 ⇒ 不承诺有无负债 ✓
-                    seg += "（净值≈账户权益；负债状态见 note）"
+                    seg += "（负债状态见 note）"
+                # 🔴 2026-12-07：**拆开「币 / 现金」** ✗
+                #   事故（12-04 快照）：`crypto 净值1983（无负债，净值=各币种市值合计）`
+                #     ⇒ 读者会以为 1983 **全是现金** ✗
+                #     实际是 USDT 1264 + BTC 719（0.014988 个）✗
+                #     ⇒ 「有效敞口 8572 / 杠杆 1.11」**少算了那 719** ✗
+                #   根因：净值是「币市值 + 现金」的合计，但只报合计 ✗
+                #   ⇒ 拆成「币 X / 现金 Y」，币再逐只列 **成本→现价** ✓
+                _cp = [r for r in (snap.get("positions") or [])
+                       if str(r.get("account")) == "crypto"]
+                _cmv = sum(float(r.get("mv") or 0) for r in _cp)
+                _ccash = v.get("cash")
+                seg += "；**币%.0f** / 现金%s" % (
+                    _cmv, "—" if _ccash is None else "%.0f" % _ccash)
             elif _mv is not None or _cash is not None:
                 seg += "（证券%s / 现金%s）" % (
                     "—" if _mv is None else "%.0f" % _mv,
                     "—" if _cash is None else "%.0f" % _cash)
             parts.append(seg)
         out.append("账户明细: " + " · ".join(parts))
+        # 🔴 2026-12-07：**逐币明细单独一行** ✗
+        #   上面是 `" · ".join(parts)` ⇒ 塞换行会破坏拼接 ✗
+        #   ⇒ 单独一行，只列 crypto 的币，带 **成本→现价** ✓
+        #   ⚠️ 现货余额的 `cost` 就是现价（`upl=0` 反推不出成本）
+        #     ⇒ 显示 `成本=现价` 是**诚实的**（确实不知道）✓
+        _cp_all = [r for r in (snap.get("positions") or [])
+                   if str(r.get("account")) == "crypto"]
+        if _cp_all:
+            _bits = []
+            for r in _cp_all:
+                _c = r.get("cost")
+                _p = r.get("last_close")
+                _bits.append(
+                    "%s %.6g个 成本%s→现价%s（市值%.0f）"
+                    % (r.get("symbol"), float(r.get("qty") or 0),
+                       "?" if not _c else "%.2f" % float(_c),
+                       "?" if not _p else "%.2f" % float(_p),
+                       float(r.get("mv") or 0)))
+            out.append("  · crypto 持仓: " + " ｜ ".join(_bits))
     # 有效名义敞口（含杠杆）✓ —— 名义仓位会被杠杆倍数掩盖 ✗
     eff = snap.get("eff_exposure")
     if eff:
