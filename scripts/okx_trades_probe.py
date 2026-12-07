@@ -66,7 +66,13 @@ def s_positions(sp, creds):
         print("     %-16s pos=%-12s avgPx=%-10s markPx=%s"
               % (p.get("instId"), p.get("pos"), p.get("avgPx"), p.get("markPx")))
     if code == "0" and not data:
-        print("  ⇒ **确认无持仓**（BTC 已平）✓")
+        # 🔴 2026-12-07：**文案改掉** ✗
+        #   原文写「**确认无持仓**（BTC 已平）」⇒ **误导** ✗
+        #   `/account/positions` 只返回**杠杆/合约仓位**，
+        #   **不含现货余额** ⇒ 返回 0 条**不等于**「没币」✗
+        #   实测：这里 0 条，而 ② 的 `balance` 里有 `BTC 0.029976` ✓
+        #   ⇒ 我就是被这句误导，一开始误判「BTC 被平仓」✗
+        print("  ⇒ 无**杠杆/合约**仓位 ✓（现货余额见 ②；0 条≠没币 ✗）")
 
 
 def s_balance(sp, creds):
