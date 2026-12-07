@@ -67,18 +67,29 @@ def main():
         print("  ❌ **接口异常**：%s: %s" % (type(e).__name__, str(e)[:150]))
         print("     ⇒ 这正是修复要覆盖的场景（不再提前 return）✓")
 
-    print("\n### ② `/account/balance` 的 details")
+    print("\n### ② `/account/balance` 的 details（**全部字段**）")
     try:
         r = sp._okx_request(creds, "/api/v5/account/balance")
         d = (r.get("data") or [{}])[0]
         print("  totalEq=%s" % d.get("totalEq"))
-        for x in (d.get("details") or []):
+        # 🔴 2026-12-07：**打印全部键** ✗ —— 为了确认 `eqUsd` 到底有没有
+        #   事故：`eq` 对非稳定币是**币数**（BTC eq=0.029976）⇒
+        #     我用 `eq < 1.0` 挡微量币 ⇒ **把 BTC 也挡了** ✗
+        #   修法想改用 `eqUsd`（USDT 计价）⇒ 但**必须先确认字段存在** ✓
+        dets = d.get("details") or []
+        if dets:
+            print("  details 的键：%s" % ", ".join(sorted(dets[0].keys())))
+        for x in dets:
             eq = float(x.get("eq") or 0)
             cb = float(x.get("cashBal") or 0)
             if eq == 0 and cb == 0:
                 continue
-            print("     %-6s eq=%-16s cashBal=%s"
-                  % (x.get("ccy"), x.get("eq"), x.get("cashBal")))
+            print("     ---- %s ----" % x.get("ccy"))
+            for k in sorted(x.keys()):
+                v = x.get(k)
+                if v in (None, "", "0", 0):
+                    continue
+                print("        %-16s %s" % (k, v))
     except Exception as e:                                # noqa: BLE001
         print("  ❌ %s: %s" % (type(e).__name__, str(e)[:150]))
 
