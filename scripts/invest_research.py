@@ -480,11 +480,29 @@ def build_snapshot():
         else:
             r["last_close"] = None
             r["px_source"] = None
-        # 统一口径：市值与浮盈按同一价格重算（positions 原 market_value 不再混用）
-        if r["last_close"]:
-            r["mv"] = round(r["last_close"] * r["qty"], 2)
-        r["pnl"] = round((r["last_close"] - r["cost"]) * r["qty"], 2) if r["last_close"] else None
-        r["pnl_pct"] = round((r["last_close"] / r["cost"] - 1) * 100, 2) if r["last_close"] else None
+        # 🔴 2026-12-08：**`UNATTR` 占位行显式跳过重算** ✗
+        #   它是 `sync_positions` 在「crypto 行缺失」时补的：
+        #     `qty=0`、`price=0`、`mv=缺口金额`（如 1426）
+        #   ⇒ `mv` **必须保留** `positions.csv` 的值（那是缺口金额）✓
+        #   ⚠️ 原来的行为是「靠 `last_close=None` 侥幸兜住」✗
+        #     `qty=0` ⇒ `0 × 任何价 = 0` ⇒ 一旦 `last_close` 有值，
+        #     1426 就被抹成 0 ⇒ 兜底**静默失效** ✗
+        #   ⇒ 显式跳过（不依赖 `last_close` 是否为 None）✓
+        if sym == "UNATTR":
+            r["last_close"] = None
+            r["px_source"] = None
+            r["pnl"] = None
+            r["pnl_pct"] = None
+            # `mv` 保持 `positions.csv` 的缺口金额 ⇒ **不重算** ✓
+        else:
+            # 统一口径：市值与浮盈按同一价格重算
+            # （positions 原 market_value 不再混用）
+            if r["last_close"]:
+                r["mv"] = round(r["last_close"] * r["qty"], 2)
+            r["pnl"] = (round((r["last_close"] - r["cost"]) * r["qty"], 2)
+                        if r["last_close"] else None)
+            r["pnl_pct"] = (round((r["last_close"] / r["cost"] - 1) * 100, 2)
+                            if r["last_close"] else None)
 
     # 账户净值（最新）
     acc = pd.read_csv(DATA / "accounts.csv", parse_dates=["date"])
