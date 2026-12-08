@@ -1373,6 +1373,59 @@ def _news_relevant(sym, title):
     return False
 
 
+def _news_date_note(ntxt, data_date):
+    """快讯标题的**日期口径**校验 ⇒ 返回要追加的脚注（无需追加时返回 ""）✓。
+
+    🔴 2026-12-08 实测：简报数据日写 `2026-12-07（美东）`，
+      而快讯标题是「**12月8日**收盘：美股三大股指收低」✗
+      ⇒ 看着像矛盾，其实**不是** ✓
+        富途 `GetSearchNews` 返回**北京当天**的新闻，
+        而「12月8日收盘」讲的就是**美东 12-07 收盘**
+        （北京 12-08 凌晨收盘）✓
+      ⇒ 读者会以为是错 ⇒ **显式说明口径** ✓
+
+    判据：
+      · 标题里**没有**日期 ⇒ 不加（白占篇幅）✓
+      · 标题日期 **> 北京今天** ⇒ **不可能**，判为异常并警告 ✗
+      · 其余 ⇒ 加「口径说明」脚注 ✓
+    """
+    _nd = str(data_date or "")[:10]
+    if not _nd or not ntxt:
+        return ""
+    _dm = re.findall(r"(\d{1,2})月(\d{1,2})日", ntxt)
+    if not _dm:
+        return ""
+    try:
+        import datetime as _dt              # 项目约定：函数内局部导入 ✓
+        _bjt = (_dt.datetime.now(_dt.timezone.utc)
+                + _dt.timedelta(hours=8)).date()
+    except Exception:                       # noqa: BLE001
+        return ""
+    # ⚠️ **两类异常要分开报** ✗ —— 混在一起会给出**错误的原因** ✗
+    #   实测：`13月40日` 被归进「晚于今天」⇒ 文案说错 ✗
+    _bad_fmt = []                           # 日期**不合法**（如 13月40日）
+    _bad_fut = []                           # 日期**晚于今天**（不可能）
+    for _m, _d in set(_dm):
+        try:
+            _t = _dt.date(_bjt.year, int(_m), int(_d))
+        except ValueError:
+            _bad_fmt.append("%s月%s日" % (_m, _d))
+            continue
+        if _t > _bjt:
+            _bad_fut.append("%s月%s日" % (_m, _d))
+    if _bad_fmt or _bad_fut:
+        _why = []
+        if _bad_fmt:
+            _why.append("%s **不是合法日期**" % "、".join(sorted(_bad_fmt)))
+        if _bad_fut:
+            _why.append("%s **晚于今天**（北京 %s）"
+                        % ("、".join(sorted(_bad_fut)), _bjt.isoformat()))
+        return ("\n\n⚠️ **快讯日期异常**：%s ⇒ 新闻源日期可能有误 ✗"
+                % "；".join(_why))
+    return ("\n\nℹ️ 快讯标题里的日期是**新闻源口径（北京）**；"
+            "数据日 %s 是**美东收盘日** ⇒ 标题比它晚 1 天属**正常** ✓" % _nd)
+
+
 def fetch_news(snap):
     """大盘 + 持仓标的相关新闻。
     主源: 富途 OpenAPI GetSearchNews(本地 OpenD, 中文资讯, 无需代理)
@@ -3302,6 +3355,7 @@ def build_brief_sections(snap, sentiment, attribution, judge, news=None):
     _nins = news_insights(news, snap)
     if _nins:
         _ntxt += "\n\n🔢 **快讯解读**（目标价 vs 你的成本）：\n" + "\n".join(_nins)
+    _ntxt += _news_date_note(_ntxt, snap.get("date"))
     secs.append(("📰 市场快讯", _ntxt))
     secs.append("hr")
     # 2026-10-31：标题从**运行时配置**推导 ✓（硬编码会过期 ✗）
