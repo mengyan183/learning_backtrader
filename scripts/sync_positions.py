@@ -602,23 +602,29 @@ def sync_okx(accounts, positions, date):
             _has_cpos = len(_cp) > 0
             _cpos_mv = float(pd.to_numeric(
                 _cp.get("market_value"), errors="coerce").fillna(0.0).sum())
-        if _cnet and _cnet > 1 and not _has_cpos and _ccash is not None:
-            _gap = round(_cnet - _ccash, 2)
-            if abs(_gap) > 1.0:
-                print("[okx] 🔴 **crypto 行缺失** —— accounts 净值 %.2f "
-                      "但 positions 无 crypto 行 ⇒ 补 `UNATTR` 占位 %.2f ✗"
-                      % (_cnet, _gap))
+        # 🔴 2026-12-08：**统一处理「全丢」与「部分丢」** ✗
+        #   原来分两支：全丢补 `UNATTR`，部分丢**只打印不补** ⇒ 不一致 ✗
+        #   实测（12-08 那份）：`positions` 无 crypto 行 ⇒ 走「全丢」分支 ✓
+        #   但若**只丢了一部分**（比如 BTC 有、ETH 没）：
+        #     缺口 30 ⇒ 只打印「有币种未归因」⇒ 净值等式**不成立** ✗
+        #   ⇒ 统一：**只要缺口超阈值就补 `UNATTR`**（差额而非整额）✓
+        #     · 全丢 ⇒ `_cpos_mv=0` ⇒ 缺口 = 净值 − 现金 ✓
+        #     · 部分丢 ⇒ 缺口 = 净值 − 已有市值 − 现金 ✓
+        #     · 正常 ⇒ 缺口 ≈ 0 ⇒ 不补 ✓
+        if _cnet and _cnet > 1 and _ccash is not None:
+            _gap = round(_cnet - _cpos_mv - _ccash, 2)
+            if abs(_gap) > max(1.0, 0.01 * abs(_cnet)):
+                _kind = ("**无任何 crypto 行**" if not _has_cpos
+                         else "**部分币种未归因**（已有 %.2f）" % _cpos_mv)
+                print("[okx] 🔴 **crypto 持仓缺行** —— %s："
+                      "净值 %.2f，持仓 %.2f，现金 %.2f ⇒ 缺口 %.2f ✗"
+                      % (_kind, _cnet, _cpos_mv, _ccash, _gap))
+                print("     ⇒ 补 `UNATTR` 占位 %.2f ✓" % _gap)
                 print("     ⚠️ 占位行 `qty=0` ⇒ 不会被 `derive_trades` "
                       "反推成假交易 ✓ 但**数量/成本不可信** ✗")
                 positions.loc[len(positions)] = [
                     date, "crypto", "UNATTR", "未归因市值（数据源缺行）",
                     0, 0, 0, _gap, _gap, "", "system", "USDT"]
-        elif _cnet and _cnet > 1 and _has_cpos:
-            _real_gap = _cnet - _cpos_mv - (_ccash or 0.0)
-            if abs(_real_gap) > max(1.0, 0.01 * abs(_cnet)):
-                print("[okx] ⚠️ crypto 净值 %.2f 与持仓+现金 %.2f 差 %.2f "
-                      "⇒ 有币种未归因（见简报提示）"
-                      % (_cnet, _cpos_mv + (_ccash or 0.0), _real_gap))
     except Exception as _e:                               # noqa: BLE001
         print("[okx] ⚠️ crypto 兜底检查失败：%s" % str(_e)[:120])
     return accounts, positions
