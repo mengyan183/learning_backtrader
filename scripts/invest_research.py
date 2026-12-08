@@ -2015,12 +2015,22 @@ def build_snapshot_lines(snap):
                 #     ⇒ 「有效敞口 8572 / 杠杆 1.11」**少算了那 719** ✗
                 #   根因：净值是「币市值 + 现金」的合计，但只报合计 ✗
                 #   ⇒ 拆成「币 X / 现金 Y」，币再逐只列 **成本→现价** ✓
-                _cp = [r for r in (snap.get("positions") or [])
-                       if str(r.get("account")) == "crypto"]
+                # 🔴 2026-12-08：**`UNATTR` 占位行要分开处理** ✗
+                #   `sync_positions.py` 在「crypto 行缺失」时会补一行
+                #     `symbol=UNATTR`、`qty=0`、`mv=缺口`（防止净值等式断裂）✓
+                #   ⇒ 但它是**假行**：`price=0`、`cost=0`
+                #     ⇒ 不能进「逐只 成本→现价」列表（会显示「0→0」✗）
+                #     ⇒ 也不能进**缺口校验**（否则缺口永远 = 0 ⇒ 永不报警 ✗）
+                #   ⇒ `_cp` 排除它；`_cmv_all` 含它（显示合计用）✓
+                _cp_all = [r for r in (snap.get("positions") or [])
+                           if str(r.get("account")) == "crypto"]
+                _cp = [r for r in _cp_all
+                       if str(r.get("symbol") or "").upper() != "UNATTR"]
+                _cmv_all = sum(float(r.get("mv") or 0) for r in _cp_all)
                 _cmv = sum(float(r.get("mv") or 0) for r in _cp)
                 _ccash = v.get("cash")
                 seg += "；**币%.0f** / 现金%s" % (
-                    _cmv, "—" if _ccash is None else "%.0f" % _ccash)
+                    _cmv_all, "—" if _ccash is None else "%.0f" % _ccash)
                 # 🔴 2026-12-07：**标出「净值 ≠ 币 + 现金」的缺口** ✗
                 #   事故（12-04 快照）：显示 `净值1983（无负债）；币0 / 现金1264`
                 #     ⇒ **1983 ≠ 0 + 1264**，差 719 没着落 ✗

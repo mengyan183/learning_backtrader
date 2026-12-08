@@ -531,6 +531,7 @@ def sync_okx(accounts, positions, date):
     #       会变成 0.0000 的噪声行）✗
     _covered = {str(r["symbol"]).split("-")[0].upper()
                 for _, r in positions.iterrows()} if len(positions) else set()
+    _added = []                      # 本次追加了哪些币（供末尾汇总）✓
     for _d in _details:
         _ccy = str(_d.get("ccy") or "").upper()
         if not _ccy or _ccy == "USDT" or _ccy in _covered:
@@ -565,6 +566,61 @@ def sync_okx(accounts, positions, date):
             date, "crypto", _ccy, _nm,
             round(_qty, 8), _px, _cost_v, round(_usd, 2), round(_usd, 2),
             "", "system", "USDT"]
+        # 🔴 2026-12-08：**追加时打日志** ✗
+        #   事故：12-04/12-07 两次快照都缺 BTC 行，而日志里**看不到**
+        #     任何「追加了/没追加」的痕迹 ⇒ 只能靠猜 ✗
+        #   ⇒ 成功追加时显式打印（币种、数量、市值、成本）✓
+        _added.append(_ccy)
+        print("[okx] ✅ 追加持仓 %s qty=%g 市值=%.2f 成本=%s"
+              % (_ccy, _qty, _usd,
+                 ("%.4f" % _cost) if _cost else "**未知**"))
+
+    # 🔴 2026-12-08：**「crypto 行缺失」兜底** ✗
+    #   事故：12-04 起 `accounts.csv` 有 `crypto 净值1983`，
+    #     而 `positions.csv` **一行 crypto 都没有** ⇒ 净值等式差 719 ✗
+    #   根因已修（`eq` → `eqUsd`）✓，但**没有兜底** ⇒ 下次再丢还是静默 ✗
+    #   ⇒ 检测：`accounts` 有 crypto 行、`positions` 无 crypto 行 ⇒
+    #     ① 打印强烈警告 ✓
+    #     ② 补一行 **`UNATTR` 占位**（`qty=0`、`mv=缺口`）✓
+    #        ⚠️ `qty=0` 是**关键**：`derive_trades.derive()` 用
+    #           `fillna(0.0)` + `abs(dv) <= QTY_TOL` ⇒ **不会**反推出假交易 ✓
+    #           （已读源码确认，line 80/93）
+    #        ⇒ 好处：净值等式成立、`eff_exposure` 不再少算 ✓
+    #        ⇒ 坏处：这行是**假的**（数量/价格都 0）⇒ 必须靠警告标明 ✓
+    #   ⚠️ 只在**真缺**时补（有 crypto 行就不补）✓
+    try:
+        _cnet, _ccash = None, None
+        if "account" in accounts.columns and len(accounts):
+            _ca = accounts[accounts["account"] == "crypto"]
+            if len(_ca):
+                _cnet = _f(_ca.iloc[0].get("net_value"), 0.0)
+                _ccash = _f(_ca.iloc[0].get("cash"), None)
+        _cpos_mv = 0.0
+        _has_cpos = False
+        if "account" in positions.columns and len(positions):
+            _cp = positions[positions["account"] == "crypto"]
+            _has_cpos = len(_cp) > 0
+            _cpos_mv = float(pd.to_numeric(
+                _cp.get("market_value"), errors="coerce").fillna(0.0).sum())
+        if _cnet and _cnet > 1 and not _has_cpos and _ccash is not None:
+            _gap = round(_cnet - _ccash, 2)
+            if abs(_gap) > 1.0:
+                print("[okx] 🔴 **crypto 行缺失** —— accounts 净值 %.2f "
+                      "但 positions 无 crypto 行 ⇒ 补 `UNATTR` 占位 %.2f ✗"
+                      % (_cnet, _gap))
+                print("     ⚠️ 占位行 `qty=0` ⇒ 不会被 `derive_trades` "
+                      "反推成假交易 ✓ 但**数量/成本不可信** ✗")
+                positions.loc[len(positions)] = [
+                    date, "crypto", "UNATTR", "未归因市值（数据源缺行）",
+                    0, 0, 0, _gap, _gap, "", "system", "USDT"]
+        elif _cnet and _cnet > 1 and _has_cpos:
+            _real_gap = _cnet - _cpos_mv - (_ccash or 0.0)
+            if abs(_real_gap) > max(1.0, 0.01 * abs(_cnet)):
+                print("[okx] ⚠️ crypto 净值 %.2f 与持仓+现金 %.2f 差 %.2f "
+                      "⇒ 有币种未归因（见简报提示）"
+                      % (_cnet, _cpos_mv + (_ccash or 0.0), _real_gap))
+    except Exception as _e:                               # noqa: BLE001
+        print("[okx] ⚠️ crypto 兜底检查失败：%s" % str(_e)[:120])
     return accounts, positions
 
 
