@@ -68,11 +68,20 @@ def build_rows():
     pos = latest_positions()
     rows = []
     for sym, r in pos.iterrows():
+        # 🔴 2026-12-08：**跳过 `UNATTR` 占位行** ✗
+        #   `sync_positions` 在「crypto 行缺失」时补 `symbol=UNATTR`、
+        #     `qty=0`、`price=0`、`cost=0`、`mv=缺口金额` ✓
+        #   ⇒ 它不是真标的：没有守猪待兔系数、`cost=0` 会**除零** ✗
+        #   ⇒ 直接跳过（该行只为让净值等式成立，不参与交易确认）✓
+        if str(sym).upper() == "UNATTR":
+            continue
         v, vdate = latest_shoutu(sym)
+        # ⚠️ `cost=0` 一律防除零（现货成本未知 / 数据异常都可能）✓
+        _pnl = ((r["price"] - r["cost"]) / r["cost"]) if r["cost"] else None
         if v is None:
             rows.append({"sym": sym, "v": None, "zone": None, "action": "数据缺失(守猪待兔无该标的)",
                          "price": r["price"], "cost": r["cost"],
-                         "qty": r["qty"], "pnl": (r["price"] - r["cost"]) / r["cost"],
+                         "qty": r["qty"], "pnl": _pnl,
                          "market_value": r["market_value"]})
             continue
         buy, sell = config.shoutu_lines(sym)
@@ -84,7 +93,7 @@ def build_rows():
             action = "观望"
         rows.append({"sym": sym, "v": v, "zone": ZONE_TEXT[zone_of(v)], "action": action,
                      "price": r["price"], "cost": r["cost"], "qty": r["qty"],
-                     "pnl": (r["price"] - r["cost"]) / r["cost"],
+                     "pnl": _pnl,
                      "market_value": r["market_value"]})
     return rows
 
@@ -100,9 +109,11 @@ def write_confirm():
              "|---|---|---|---|---|---|---|---|"]
     for r in build_rows():
         v_txt = "%+.0f" % r["v"] if r["v"] is not None else "—"
-        lines.append("| %s | %s | %s | %s | %.2f | %.2f | %+.1f%% | |"
+        # ⚠️ `pnl` 可能是 `None`（`cost=0` 防除零后返回 None）⇒ 不能直接乘 100 ✗
+        _p_txt = ("%+.1f%%" % (r["pnl"] * 100)) if r["pnl"] is not None else "—"
+        lines.append("| %s | %s | %s | %s | %.2f | %.2f | %s | |"
                      % (r["sym"], v_txt, r["zone"] or "—", r["action"],
-                        r["price"], r["cost"], r["pnl"] * 100))
+                        r["price"], r["cost"], _p_txt))
     lines += ["", "## 使用方式",
               "- 人工逐行审批后把 Y/N 填入确认列；",
               "- 运行 `--finalize` 生成可执行指令（仅输出文本，不自动交易）。"]
