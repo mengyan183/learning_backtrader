@@ -2057,11 +2057,18 @@ def build_snapshot_lines(snap):
         #   ⇒ 单独一行，只列 crypto 的币，带 **成本→现价** ✓
         #   ⚠️ 现货余额的 `cost` 就是现价（`upl=0` 反推不出成本）
         #     ⇒ 显示 `成本=现价` 是**诚实的**（确实不知道）✓
-        _cp_all = [r for r in (snap.get("positions") or [])
-                   if str(r.get("account")) == "crypto"]
-        if _cp_all:
+        # 🔴 2026-12-08：**逐币列表排除 `UNATTR`** ✗
+        #   `UNATTR` 是 `sync_positions` 补的占位行（`qty=0`、`price=0`）✓
+        #   ⇒ 若列出来会显示 `UNATTR 0个 成本?→现价?（市值1426）` ✗ 难看且无用
+        #   ⇒ 只列**真实币种** ✓
+        #   ⚠️ 但「币 X」合计仍含 `UNATTR`（见上 `_cmv_all`）✓
+        #      否则净值等式又对不上 ✗
+        _cp_list = [r for r in (snap.get("positions") or [])
+                    if str(r.get("account")) == "crypto"
+                    and str(r.get("symbol") or "").upper() != "UNATTR"]
+        if _cp_list:
             _bits = []
-            for r in _cp_all:
+            for r in _cp_list:
                 _c = r.get("cost")
                 _p = r.get("last_close")
                 _bits.append(
