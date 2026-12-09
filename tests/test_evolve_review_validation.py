@@ -36,17 +36,39 @@ def test_fictional_column_not_flagged_outside_features_context():
     assert validate_column_refs("threshold 概念仅作背景说明") is None
 
 
+#: `hypotheses.md` 状态列的**合法取值** ✓
+#: （来自实际使用：`open`/`verifying`/`adopted`/`falsified`/`archived`/
+#:   `pending-revise`）
+_HYP_STATUSES = {"open", "verifying", "adopted", "falsified",
+                 "archived", "pending-revise"}
+
+
 def test_h042_044_revised_no_fragile_refs():
+    """H-042/043/044 的「脆弱列引用」已修订 ✓。
+
+    🔴 2026-12-09：**去掉「H-042 必须 open」的断言** ✗
+      原断言：`if hid == "H-042": assert "| open |" in line`
+      它假设 H-042 **永远待验证** ✗
+      实测（12-09）：三条**都已是 `falsified`**
+        （H-042 备注含 `features.csv 尾行 2026-10-07 zone=3.0 且
+          fg_index=70.82、extreme 标记`）
+      ⇒ 测试**过时** ⇒ 报 `assert '| open |' in ...` 失败 ✗
+
+    ⇒ 本测试的**目的**是「修订后不要残留脆弱列引用」，
+      **不是**「锁死某条的状态」✗
+      ⇒ 状态只断言**在合法集合里**（防止写成乱码/空）✓
+    """
     txt = open("evolution/hypotheses.md", encoding="utf-8").read()
     for hid in ("H-042", "H-043", "H-044"):
         line = next(l for l in txt.split("\n") if l.startswith("| %s |" % hid))
         assert re.search(r"第\s*\d+\s*列", line) is None, hid
         assert "threshold" not in line, hid
         assert "R1.7 修订" in line, hid
-        # H-043 / H-044 已由 MT-35 实跑判定 falsified（hypotheses.md 已回写）；
-        # 本断言只约束「仍待验证」的条目保持 open。
-        if hid == "H-042":
-            assert "| open |" in line, hid  # 修订后保持 open（待验证）
+        # 状态列必须是**合法值**（具体是哪一种由实跑决定，不锁死）✓
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        assert len(cells) == 7, "%s 应为 7 列，实际 %d" % (hid, len(cells))
+        assert cells[5] in _HYP_STATUSES, (
+            "%s 状态列非法：%r" % (hid, cells[5]))
 
 
 def test_register_marks_pending_revise(monkeypatch, tmp_path):
