@@ -407,8 +407,24 @@ def build_snapshot():
     pos = pd.read_csv(DATA / "positions.csv", parse_dates=["date"])
     latest = pos["date"].max()
     pos_latest = pos[pos["date"] == latest]
+    # 🔴 2026-12-09：**`UNATTR` 在这里就分离出去** ✗✗
+    #   事故（12-08 那份）：`UNATTR` 混进 `snap["positions"]` ⇒
+    #     · 「持仓」段列出一行 `▪️ UNATTR 未归因市值 · 成本 0.0 · 浮盈亏 无行情` ✗
+    #     · 「减仓操作」段列 `UNATTR 市值-104091（无上限）→ 持有观望` ✗
+    #     · 「风控仓位」段算 `1/2 个标的超出上限` ⇒ **多算了一个标的** ✗
+    #     · 「压力测试」把它的 mv 算进组合 ✗
+    #   ⇒ 它是**占位行**（`qty=0`、`price=0`），**不是持仓** ⇒
+    #     **不该出现在任何持仓/风控段** ✓
+    #   ⇒ 只在两处用它：
+    #     ① 「账户明细」的「币 X」合计（让净值等式成立）✓
+    #     ② 「未归因」提示（明确标出有缺口）✓
+    #   ⇒ 所以：**不进 `positions`**，单独存 `snap["unattr_mv"]` ✓
     rows = []
+    _unattr_mv = 0.0
     for _, r in pos_latest.iterrows():
+        if str(r["symbol"] or "").upper() == "UNATTR":
+            _unattr_mv += float(r["market_value"] or 0)
+            continue                       # **不进 positions** ✓
         rows.append({
             "symbol": r["symbol"], "name": r["name"], "account": r["account"],
             "qty": float(r["qty"]), "cost": float(r["cost"]), "price": float(r["price"]),
@@ -416,6 +432,7 @@ def build_snapshot():
         })
     snap["date"] = str(latest.date())
     snap["positions"] = rows
+    snap["unattr_mv"] = _unattr_mv         # 缺口金额（0 = 正常）✓
 
     # 统一价格源（修复"持仓段/归因段双价格"问题，2026-10-07）：
     #   优先级：① realtime_state.json 实时价（仅 BTC 使用，OKX 常驻更新）
@@ -2036,16 +2053,15 @@ def build_snapshot_lines(snap):
                 # 🔴 2026-12-08：**`UNATTR` 占位行要分开处理** ✗
                 #   `sync_positions.py` 在「crypto 行缺失」时会补一行
                 #     `symbol=UNATTR`、`qty=0`、`mv=缺口`（防止净值等式断裂）✓
-                #   ⇒ 但它是**假行**：`price=0`、`cost=0`
-                #     ⇒ 不能进「逐只 成本→现价」列表（会显示「0→0」✗）
-                #     ⇒ 也不能进**缺口校验**（否则缺口永远 = 0 ⇒ 永不报警 ✗）
-                #   ⇒ `_cp` 排除它；`_cmv_all` 含它（显示合计用）✓
-                _cp_all = [r for r in (snap.get("positions") or [])
-                           if str(r.get("account")) == "crypto"]
-                _cp = [r for r in _cp_all
-                       if str(r.get("symbol") or "").upper() != "UNATTR"]
-                _cmv_all = sum(float(r.get("mv") or 0) for r in _cp_all)
+                #   ⚠️ 2026-12-09 更新：`UNATTR` **已在 `build_snapshot` 里
+                #     分离出去**（不进 `snap["positions"]`）✓
+                #     ⇒ 这里**不需要再过滤** ✓
+                #     ⇒ 「币 X」合计 = 真实持仓 + `snap["unattr_mv"]` ✓
+                _cp = [r for r in (snap.get("positions") or [])
+                       if str(r.get("account")) == "crypto"]
                 _cmv = sum(float(r.get("mv") or 0) for r in _cp)
+                _unattr = float(snap.get("unattr_mv") or 0)
+                _cmv_all = _cmv + _unattr
                 _ccash = v.get("cash")
                 seg += "；**币%.0f** / 现金%s" % (
                     _cmv_all, "—" if _ccash is None else "%.0f" % _ccash)
