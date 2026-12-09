@@ -591,14 +591,34 @@ def sync_okx(accounts, positions, date):
     try:
         _cnet, _ccash = None, None
         if "account" in accounts.columns and len(accounts):
-            _ca = accounts[accounts["account"] == "crypto"]
+            # 🔴 2026-12-09：**`iloc[0]` 取的是最老的行** ✗✗
+            #   同 `_cpos_mv` 的 bug：`accounts` 也含全部历史 ✓
+            #   ⇒ `iloc[0]` = **最早那天**的 crypto 净值/现金 ✗
+            #     （实测 12-08 那份 `现金634` 看着对，其实是巧合）
+            #   ⇒ 按 `date` 筛当日 ✓
+            _ca = accounts[(accounts["account"] == "crypto")
+                           & (accounts["date"].astype(str).str[:10]
+                              == str(date)[:10])]
             if len(_ca):
-                _cnet = _f(_ca.iloc[0].get("net_value"), 0.0)
-                _ccash = _f(_ca.iloc[0].get("cash"), None)
+                _cnet = _f(_ca.iloc[-1].get("net_value"), 0.0)
+                _ccash = _f(_ca.iloc[-1].get("cash"), None)
         _cpos_mv = 0.0
         _has_cpos = False
         if "account" in positions.columns and len(positions):
-            _cp = positions[positions["account"] == "crypto"]
+            # 🔴 2026-12-09：**必须只看当日行** ✗✗✗
+            #   事故（12-08 那份简报）：
+            #     `UNATTR 市值-104091`、`币-104091`、`当前仓位 -1287.4%`、
+            #     `可操作 → 加仓 30.0pp`、`1/2 个标的超出 1% 上限` ✗✗
+            #   根因：`positions` 传进来的是 `load_existing()` 的**全部历史**
+            #     （`main()` 只剔除**当日**旧行 ⇒ 49 天历史仍在）✗
+            #     ⇒ `_cpos_mv` 把 49 天的 crypto 行**全加了**（105511）✗
+            #     ⇒ `_gap = 2054 - 105511 - 634 = **-104091**` ✗
+            #   ⇒ 加 `date` 过滤 ✓
+            #   ⚠️ 我的单测用**空表** ⇒ 所以没测出这个 ✗（教训：
+            #     兜底逻辑要拿「含历史行的表」测，不能只测空表）
+            _cp = positions[(positions["account"] == "crypto")
+                            & (positions["date"].astype(str).str[:10]
+                               == str(date)[:10])]
             _has_cpos = len(_cp) > 0
             _cpos_mv = float(pd.to_numeric(
                 _cp.get("market_value"), errors="coerce").fillna(0.0).sum())
