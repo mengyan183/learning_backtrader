@@ -37,10 +37,11 @@ def test_fictional_column_not_flagged_outside_features_context():
 
 
 #: `hypotheses.md` 状态列的**合法取值** ✓
-#: （来自实际使用：`open`/`verifying`/`adopted`/`falsified`/`archived`/
-#:   `pending-revise`）
+#: ⚠️ 与 `scripts/verify_hypotheses.py` 的 `VALID_STATES` **保持一致** ✗
+#:   2026-12-09 补 `expired` / `observed`（表里实际在用，枚举缺项）
 _HYP_STATUSES = {"open", "verifying", "adopted", "falsified",
-                 "archived", "pending-revise"}
+                 "archived", "pending-revise",
+                 "expired", "observed"}
 
 
 def test_h042_044_revised_no_fragile_refs():

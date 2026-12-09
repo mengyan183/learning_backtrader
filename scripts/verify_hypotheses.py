@@ -2485,8 +2485,20 @@ HYP_TABLE_PATH = os.path.join(_REPO_ROOT, "evolution", "hypotheses.md")
 
 #: 状态列**固定枚举**（体检 §五②：状态只用固定枚举、不加粗）。
 #: 允许「枚举值 + 全角括号后缀」（如 `open（修订口径）`）⇒ 取前缀比对。
+#:
+#: 🔴 2026-12-09：**补 `expired` / `observed`** ✗
+#:   实测（Mac `--check-table`）报了 4 条「状态不在枚举」：
+#:     `H-053 = expired`、`H-061/H-063/H-074 = observed`
+#:   而这两个值**在表里实际在用** ✓
+#:   ⇒ 是**枚举缺项**，不是数据错 ✗
+#:   · `expired`   —— 判据依赖的数据源已过期/不可得
+#:   · `observed`  —— 只记录观察，未按判据定论
+#:   ⚠️ 加进枚举会**放宽**校验 ⇒ 仅加这两个**实际出现过**的，
+#:     不预留其他值（避免以后乱写也被放过）✓
 VALID_STATES = ("open", "verifying", "adopted", "falsified", "archived",
-                "pending-revise")
+                "pending-revise",
+                "expired",        # 数据源过期/不可得
+                "observed")       # 仅观察、未定论
 
 #: 表格列数（`| id | 标题 | 假设 | 判据 | 数据 | 状态 | 备注 |`）。
 HYP_TABLE_COLS = 7
@@ -2531,9 +2543,23 @@ def check_hypotheses_table(path=None):
                 errors.append("① %s 重复出现（行 %d）" % (hid, lineno))
             rows[hid] = cells
             if len(cells) != HYP_TABLE_COLS:
-                errors.append(
-                    "① %s 列数 = %d（应为 %d）⇒ 疑似**裸 `|` 未转义**"
-                    "（行 %d）" % (hid, len(cells), HYP_TABLE_COLS, lineno))
+                # 🔴 2026-12-09：**诊断要能区分「全角 `｜`」与「裸 `|`」** ✗
+                #   实测（Mac，12-09）：报「列数=5 ⇒ 疑似裸 `|` 未转义」✗
+                #   而真实原因是**全角竖线 `｜`**：
+                #     `... 假设不成立 ｜ falsified ｜ **两套 horizon ...`
+                #     ⇒ `｜` 不是 Markdown 分隔符 ⇒ 状态/备注两列被并进上一列 ✗
+                #   诊断指向错方向 ⇒ 让人去查转义，白费功夫 ✗
+                #   ⇒ 先查全角 `｜`，命中就报它 ✓
+                _fw = ln.count("\uff5c")     # ｜ 全角竖线
+                if _fw:
+                    errors.append(
+                        "① %s 列数 = %d（应为 %d）⇒ **含 %d 个全角竖线 `｜`**"
+                        "（应写成半角 `|`）（行 %d）"
+                        % (hid, len(cells), HYP_TABLE_COLS, _fw, lineno))
+                else:
+                    errors.append(
+                        "① %s 列数 = %d（应为 %d）⇒ 疑似**裸 `|` 未转义**"
+                        "（行 %d）" % (hid, len(cells), HYP_TABLE_COLS, lineno))
 
     for hid in seen:
         cells = rows[hid]
