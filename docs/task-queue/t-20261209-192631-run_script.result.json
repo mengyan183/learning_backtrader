@@ -1,0 +1,16 @@
+{
+  "id": "t-20261209-192631-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "fix_hyp_fullwidth.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"fix_hyp_fullwidth.py\", \"args\": [\"--apply\"], \"stdout\": \"============================================================\\n### 修全角竖线 `｜`（APPLY）\\n  文件 /Users/xingguo/learning_backtrader/evolution/hypotheses.md（119 行）\\n  H-064 行 90：**6 处**全角 ⇒ 半角\\n     改前 | H-064 | 2026-10-15 | features.csv 第 4 列 position_multiplier 恒定 0.13333333333333333 的区间内，股票账户累计盈亏绝对值单调扩大。 | 取\\n     改后 | H-064 | 2026-10-15 | features.csv 第 4 列 position_multiplier 恒定 0.13333333333333333 的区间内，股票账户累计盈亏绝对值单调扩大。 | 取\\n  H-065 行 91：**4 处**全角 ⇒ 半角\\n     改前 | H-065 | 2026-10-16 | 在「流动性挤压期」中，股债 60 日滚动相关性会转正（避险属性失效），且该正相关**不能由利率变动单独解释**。 | ① QQQ 日收益 vs TLT 日收益，60 日滚动 \\n     改后 | H-065 | 2026-10-16 | 在「流动性挤压期」中，股债 60 日滚动相关性会转正（避险属性失效），且该正相关**不能由利率变动单独解释**。 | ① QQQ 日收益 vs TLT 日收益，60 日滚动 \\n  H-085 行 109：**2 处**全角 ⇒ 半角\\n     改前 | H-085 | 2026-10-23 | GDXU（及杠杆标的合计）的**日度占比变化**与组合**日度波动变化**同向：占比上升的交易日，组合波动也更高。 | 取 2026-09-22~2026-10-22 每个交\\n     改后 | H-085 | 2026-10-23 | GDXU（及杠杆标的合计）的**日度占比变化**与组合**日度波动变化**同向：占比上升的交易日，组合波动也更高。 | 取 2026-09-22~2026-10-22 每个交\\n  H-087 行 111：**2 处**全角 ⇒ 半角\\n     改前 | H-087 | 2026-10-31 | 股权风险溢价（ERP = 1/PE − 10Y）可作为 SPY 的择时信号 | IC/IR 多前瞻（`eval_erp.py`）：**日频** 5/10/20/40 日 + \\n     改后 | H-087 | 2026-10-31 | 股权风险溢价（ERP = 1/PE − 10Y）可作为 SPY 的择时信号 | IC/IR 多前瞻（`eval_erp.py`）：**日频** 5/10/20/40 日 + \\n\\n  备份 ⇒ /Users/xingguo/learning_backtrader/evolution/hypotheses.md.bak\\n  ✅ 已写回\\n\\n### 验证 `--check-table`\\n  rc=0\\n     假说表自检：/Users/xingguo/learning_backtrader/evolution/hypotheses.md\\n       ✅ ① 列数 == 7 ② 状态 ∈ 固定枚举 ③ PENDING 交叉一致\\n     任务表自检：docs/mac-tasks.md, docs/windows-tasks.md\\n       ✅ ④ 任务表无未转义的 `|`（列不串格）\\n     \\n     ✅ 自检通过（0 个警告）\\n\\n✅ **自检通过** ✓\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-09T20:05:39",
+  "finished_at": "2026-12-09T20:05:40",
+  "duration_s": 0.87
+}
