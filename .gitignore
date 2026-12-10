@@ -176,3 +176,12 @@ Data/raw/
 #    ⇒ 实测 6 个 `H-*.md.bak-20261119-133554` 已入库（纯噪音）✗
 #    ⇒ 加此规则；已入库的用 `git rm --cached` 移除 ✓
 evolution/verify-log/*.bak-*
+
+# 🔴 2026-12-09：`evolution/` 下的**通用 `.bak`** 也不入库 ✗
+#   背景：`fix_hyp_fullwidth.py` 改 `hypotheses.md` 前会
+#     `shutil.copy2(HYP, HYP + ".bak")` ⇒ 生成 `hypotheses.md.bak` ✓
+#   而上面的规则只覆盖 `*.bak-*`（带时间戳后缀）⇒ **漏了裸 `.bak`** ✗
+#   ⇒ 若某次 `git add -A` / `git add evolution/` ⇒ 会把备份提交 ✗
+#   ⚠️ 不用全局 `*.bak`（可能误伤别处需要的备份）⇒ 只限 `evolution/` ✓
+evolution/*.bak
+evolution/**/*.bak
