@@ -1,0 +1,13 @@
+{
+  "id": "t-20261210-144002-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "verify_btc_now.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"verify_btc_now.py\", \"args\": [], \"stdout\": \"============================================================\\n### ① `trading_date()` 现在返回哪天\\n  ⇒ **2026-12-09**\\n  该日快照**是否已存在**：**是 ⇒ 会拒绝覆盖（无害）**\\n  当前最新日期：2026-12-09\\n\\n### ② 真跑 `sync_positions.py`\\n  rc=0\\n     [sync] FG_SYNC_MODE=live：动态同步 2026-12-09（美东交易日口径，16:00 ET 为收盘线）\\n     [sync] ⛔ 2026-12-09 的快照已存在 ⇒ **拒绝覆盖**（默认行为）\\n          原因：盘后补跑会用「更晚的持仓」覆盖「已收盘日」的快照 ✗\\n          确实要覆盖 ⇒ 加 `--allow-overwrite`\\n\\n### ③ `positions.csv` 最新日期的 crypto 行\\n  最新日期 **2026-12-09**（共 2 行）\\n     stock    三倍做多富时中国ETF-Direxion           qty=157          mv=2921.77\\n     crypto   未归因市值（数据源缺行）                   qty=0            mv=1505.44\\n\\n  ⇒ BTC 行：****没有** ✗** ｜ UNATTR 行：**有（说明仍缺行）**\\n\\n### ④ `accounts.csv` 最新日期\\n     crypto   净值=2139.34    cash=633.9     \\n     stock    净值=5781.14    cash=2859.37   \\n\\n### ⑤ `/tmp/fg_daily.log` 最近的 `[okx]` 行\\n     [okx] details: USDT eq=1263.9042139564558 cashBal=1263.9042139564558 avail=633.9042139564558 frozen=630 upl=0; BTC eq=0.014988 cashBal=0.014988 avail=0.014988 frozen=0 up\\n     [okx] details: BTC eq=0.029976 cashBal=0.029976 avail=0.029976 frozen=0 upl=0; USDT eq=633.9042139564559 cashBal=633.9042139564559 avail=153.90421395645592 frozen=480 upl\\n     [okx] details: BTC eq=0.029976 cashBal=0.029976 avail=0.029976 frozen=0 upl=0; USDT eq=633.9042139564559 cashBal=633.9042139564559 avail=153.90421395645592 frozen=480 upl\\n     [okx] 🔴 **crypto 持仓缺行** —— **部分币种未归因**（已有 105271.02）：净值 3012.19，持仓 105271.02，现金 1831.89 ⇒ 缺口 -104090.72 ✗\\n     [okx] details: BTC eq=0.029976 cashBal=0.029976 avail=0.029976 frozen=0 upl=0; USDT eq=633.9042139564559 cashBal=633.9042139564559 avail=633.9042139564559 frozen=0 upl=0;\\n     [okx] 🔴 **crypto 持仓缺行** —— **无任何 crypto 行**：净值 2139.34，持仓 0.00，现金 633.90 ⇒ 缺口 1505.44 ✗\\n\\n============================================================\\n❌ **仍无 BTC** —— 需继续查（`_covered` 不是唯一原因）✗\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-10T14:41:03",
+  "finished_at": "2026-12-10T14:41:04",
+  "duration_s": 1.28
+}
