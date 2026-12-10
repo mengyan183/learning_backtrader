@@ -97,16 +97,34 @@
 
 1. 直连 `gitee.com:443` **不通**（curl 5s 连接超时）；通用代理 `http://10.30.6.49:9090` 可通。
    ⚠️ `10.1.82.22:3128` **只放行 pypi**，拿它上网报 403。
-2. **不要写进 git config**（本仓库纪律：不改 git config）⇒ 每条命令用 `-c` 显式传参。
+2. 🔴 **不要传 `-c http.proxy=...`** ✗（2026-12-10 实测修正）
+   `git config` 里**已经配好带认证的代理**：
+   `http://<user>:<pass>@10.30.6.49:9090`（在 `.git/config`，`_denied()` 保证不入库 ✓）
+   ⇒ 传 `-c http.proxy=http://10.30.6.49:9090`（**不带认证**）会**覆盖**它 ⇒
+     代理返回 **407 Proxy Authentication Required** ✗
+   ⇒ **直接用 git config 里的**，命令里**什么都不加** ✓
+   ```bash
+   git ls-remote origin refs/heads/main      # ✅ 对
+   git fetch origin main --force             # ✅ 对
+   git -c http.proxy=$P ls-remote origin     # ❌ 覆盖认证 ⇒ 407
+   ```
+   ⚠️ 旧版本本节写的是「不改 git config ⇒ 每条命令用 `-c` 显式传参」✗
+      —— 那条纪律写于**代理允许匿名**的时期 ✓
+      现在代理**要求认证** ⇒ 匿名 `-c` 反而**必挂** ✗
+   ⚠️ 仍然**不改** `git config`（不需要改 —— 认证已在里面）✓
 3. 读 Mac 最新：
 
-       P=http://10.30.6.49:9090
-       git -c http.proxy=$P -c https.proxy=$P fetch origin
-       git -c http.proxy=$P -c https.proxy=$P show origin/main:docs/windows-tasks.md
+       git fetch origin main --force
+       git show origin/main:docs/windows-tasks.md
 
 4. 仓库是 `blob:none` 部分克隆 ⇒ **`git show` 也会按需拉 blob**，不带代理同样**静默挂死**。
 5. 判断远端是否前进要看**退出码**，不能凭"没输出"（详见 `docs/dual-end-workflow.md` §C.1）。
-6. **407 是已知瞬时故障 ⇒ 重试即可，别判成"代理坏了"**（2026-10-12 实测 + 仓库既有记录）：
+6. **407 有两类原因，必须先分清** ✗（2026-12-10 实测补充）
+
+   **① 匿名代理（先查这个）** —— 传了 `-c http.proxy` 且不带认证 ⇒ **必挂** ✗
+      ⇒ 去掉 `-c` 即可 ✓（2026-12-10 就是这样：`-c` 一直挂，去掉立刻成功）
+
+   **② SWG 瞬时状态** —— 代理偶发 407，与认证无关 ✓（详见下面）
    `10.30.6.49:9090` 是公司内网 **HTTP 正向代理（CONNECT 隧道）**，上游链路为
    `10.30.6.49:9090 → 10.30.6.43 → Skyhigh Secure Web Gateway 12.2.11`（企业安全网页网关，
    原 McAfee Web Gateway；`curl -v` 可见 `Via: 1.1 10.30.6.43 (Skyhigh …)` + `Server: ADAS/…`）。
@@ -114,8 +132,14 @@
    仓库**早已记录**同一现象：`docs/superpowers/specs/2026-09-21-fear-greed-index-v2-design.md:189,692`
    （「瞬时 407，等待后自行恢复」「**重测第 1 次即成功**」）。
    ⇒ **对策：重试（指数退避）**；实测 2026-10-12 连挂 3 次后，**第 1 次重试即通** ✓。
-   ⇒ **排查顺序：先搜仓库**（`grep -rn "407" docs/ AGENTS.md`）**再下结论** ✗
-   （本轮就是先误判成"代理开始要认证/网络侧变了"，其实答案在仓库里躺着）。
+   ⇒ **排查顺序（2026-12-10 修正）**：
+      ① 先看命令里**有没有 `-c http.proxy`** ⇒ 有 ⇒ **去掉**再试（最常见）✓
+      ② 去掉仍 407 ⇒ 才是 SWG 瞬时状态 ⇒ **重试**（指数退避）✓
+      ③ 仍不行 ⇒ 再搜仓库（`grep -rn "407" docs/ AGENTS.md`）✓
+   ⚠️ 旧版本这里写「本轮就是先误判成'代理开始要认证'，其实答案在仓库里躺着」✗
+      —— 那句话在 2026-10-12 是**对的**（当时是瞬时故障）✓
+      但 **2026-12-10 反过来**：真的是**认证**问题（`-c` 覆盖了带认证的配置）✗
+      ⇒ **不能一概说「407 就是要重试」** ✗ 必须先排除 ① ✓
    PAC 地址：`http://dhproxy.dahuatech.com:4713/files/Proxy.pac`
 
 ### 6.4 临时文件必须用绝对路径或 `$TEMP/`
@@ -185,14 +209,31 @@ cmd //c start "" "scripts\send_pkg.bat" <包名>
 #     ⇒ `git log origin/main` 看到的是**旧内容**
 #     ⇒ 我误判「包未入库」9 分钟，还建议用户 kill watcher ✗
 #   ⇒ 直接问远端，**绕过本地缓存** ✓
-git -c http.proxy=$P -c https.proxy=$P ls-remote origin refs/heads/main
+# ⚠️ 2026-12-10：**不要传 `-c http.proxy`** ✗（会覆盖 git config 的认证 ⇒ 407）
+git ls-remote origin refs/heads/main
 #   ⇒ 拿到的 sha 变了才叫「入库」✓ 再 `git fetch origin main --force` 取内容
-git -c http.proxy=$P -c https.proxy=$P fetch origin main --force
+git fetch origin main --force
 git --no-pager log --oneline -3 origin/main
 ```
 
 - **回执**：任务结果在 `docs/task-queue/<任务id>.result.json`（`git show origin/main:...` 看）。
-- **`send_pkg.bat` 失败**：先看 `%TEMP%\send_<包名>.log`；单片上限 **1700 字符**（`pack_many` 的 `MAX_CHARS=1600` 是留余量）。
+- 🔴 **`send_pkg.bat` 是异步的 ⇒ 发完必须看日志** ✗✗（2026-12-10 两次踩坑）
+  `cmd /c start "" scripts\send_pkg.bat <pkg>` **立刻返回**，失败**不会**报给你 ✗
+  ⇒ **必做**：等 20~40 秒后看 `%TEMP%\send_<包名>.log` 的 **`DONE_RC`**：
+  ```bash
+  cat "C:/Users/<user>/AppData/Local/Temp/send_<pkg>.log" | tail -n 8
+  ```
+  · `DONE_RC=0` + `[OK] 发出 N 条` ⇒ 真发出 ✓
+  · `DONE_RC=1` ⇒ **没发**，看 traceback：
+    - `the user has control of this tab` ⇒ 飞书页面被手动操作 ✗（等用户让开）
+    - `waiting for browser extension to connect` ⇒ 扩展离线 ✗
+    - `timed out waiting for lifecycle "load"` ⇒ 飞书页面加载慢（会自己重建会话重试 ✓）
+  ⚠️ **不要靠 `ls-remote` 判断「发没发」** ✗ —— 那只能判断「入没入库」，
+     而「没发」和「在排队」在远端**看起来一样** ✗
+  ⚠️ 2026-12-10 实测：`fix_1209ad` 第一次 75 秒没入库 ⇒ 我判「失败」并**重发** ✗
+     —— 其实第一次已成功，重发是**多余的**（`git apply` 会失败）✗
+     ⇒ 等待时间要 **3~5 分钟**，且**轮询 3 次**（每次 60~90 秒）✓
+- **单片上限** **1700 字符**（`pack_many` 的 `MAX_CHARS=1600` 是留余量）。
 - **`full` vs `patch`**：包里含**新文件**或 diff ≥ 整文件 ⇒ 自动降级 full（`pack_many.py:289/500`）。
 - **Mac 侧操作**：不要手动 ssh，走 `docs/task-queue/*.json` 下发 action（`run_script` / `run_git` / `daily_log_tail` 等，见 `run_task_queue.py` 的 `ACTIONS`）。
 - **任务表**：`docs/windows-tasks.md`（WT 系列）与 `docs/mac-tasks.md`（MT 系列）为双端唯一任务清单，状态列以 ✅ 收口，不得"已实现但状态仍待做"。
