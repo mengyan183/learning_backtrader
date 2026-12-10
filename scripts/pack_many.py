@@ -2,6 +2,15 @@
 # -*- coding: utf-8 -*-
 """多文件打包 → 飞书分片（写入 dist/feishu/text/<包名>-tNNN.txt，供 feishu_send.py 发送）。
 
+🔴 **`FG_PROXY` 别设成匿名代理** ✗（2026-12-10 实测）
+    本模块 5 处（`_base_text` / 各 `_git_*`）在 **`FG_PROXY` 非空**时会加
+    `-c http.proxy=$FG_PROXY -c https.proxy=$FG_PROXY` ⇒
+    若 `FG_PROXY=http://10.30.6.49:9090`（**不带认证**），会**覆盖**
+    `git config` 里带认证的代理 ⇒ **407 Proxy Authentication Required** ✗
+    ⇒ **不设 `FG_PROXY`** 即可（默认走 `git config`，认证已在里面）✓
+    ⚠️ 保留这个开关是为了「临时换代理」，不是常规用法 ✓
+    ⚠️ 同理：**任何 git 命令都不要传 `-c http.proxy`**（见 `AGENTS.md` §6.3）✓
+
 与 pack_one.py 的分工：
     pack_one.py  单文件 → sync_pieces.txt（手工逐条复制的老流程）
     pack_many.py 多文件 → dist/feishu/text/（可直接被 feishu_send.py --pkg 发送）

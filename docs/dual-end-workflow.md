@@ -62,23 +62,27 @@ Windows 开发 → make_feishu_bundle.py 打包（≤8KB/片）
 
 1. **直连不通，但公司通用代理可通** —— 直连 curl 报
    `curl: (28) Failed to connect to gitee.com port 443 after 5010 ms: Timeout was reached`；
-   改用公司代理后立刻成功：
+   代理已在 `git config` 里配好（**带认证**）⇒ **命令里什么都不用加**：
 
-       PROXY=http://10.30.6.49:9090
-       git -c http.proxy=$PROXY -c https.proxy=$PROXY ls-remote --heads origin
+       git ls-remote --heads origin
          → 6bb61b28b391e19f6d7632a53022548f617307fa  refs/heads/main   (rc=0)
-       git -c http.proxy=$PROXY -c https.proxy=$PROXY fetch origin
+       git fetch origin
          → ok fetched (1 new refs)
 
    - **代理地址**：`http://10.30.6.49:9090`（通用外网代理，见 `docs/trading-discipline.md`）。
    - ⚠️ `http://10.1.82.22:3128` **只放行 pypi**，拿它上网报 403。
-   - ⚠️ **不要写进 git config**（本仓库纪律：不改 git config）⇒ 每次用 `-c` 显式传参。
+   - 🔴 **不要传 `-c http.proxy=...`** ✗（2026-12-10 实测修正）
+     `git config` 里已是 `http://<user>:<pass>@10.30.6.49:9090`（**带认证**），
+     传 `-c http.proxy=http://10.30.6.49:9090`（**不带认证**）会**覆盖**它 ⇒
+     代理返回 **407 Proxy Authentication Required** ✗
+     ⇒ 旧版本这里写「不要写进 git config ⇒ 每次用 `-c` 显式传参」✗
+        —— 那条写于**代理允许匿名**的时期，现在**必挂** ✗
 
-2. **部分克隆 ⇒ 读文件也必须带代理** —— 本仓库是 `blob:none` 部分克隆，
+2. **部分克隆 ⇒ 读文件也走代理** —— 本仓库是 `blob:none` 部分克隆，
    `git show origin/main:<path>` 会**按需拉 blob**；不带代理时走直连 ⇒ **静默挂死**
-   （输出为空、无报错、进程被清）。必须同样加 `-c http.proxy=...`：
+   （输出为空、无报错、进程被清）。用 `git config` 里的代理即可，**不用加 `-c`**：
 
-       git -c http.proxy=$PROXY -c https.proxy=$PROXY show origin/main:docs/windows-tasks.md
+       git show origin/main:docs/windows-tasks.md
 
 3. **别把「fetch 静默失败」当成「远端没前进」（2026-10-10 实际踩过）** ——
    `git fetch` 无输出被当成"已是最新" ⇒ 误判"Gitee 没有新记录"✗（实际已有 `6bb61b2`）。
