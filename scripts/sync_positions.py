@@ -529,8 +529,25 @@ def sync_okx(accounts, positions, date):
     #       ⇒ 浮亏显示 0 是**诚实的**（确实不知道），不是 bug ✓
     #     ⚠️ `eq < 1 USDT` 的微量币跳过（实测 SOL 9.4e-07 / DOGE 5.6e-07
     #       会变成 0.0000 的噪声行）✗
+    # 🔴 2026-12-10：**`_covered` 必须只看当日行** ✗✗✗
+    #   事故（**第三轮**同一问题）：12-07/12-08/12-09 三份快照都缺 BTC 行 ✗
+    #   证据（12-10 探针）：
+    #     · Mac 上代码是最新的 ✓（`eqUsd` 10 次、`追加持仓` 1 次）
+    #     · 日志里 `[okx] details: BTC eq=0.029976 ...` **有** ✓
+    #     · 但日志里 **`✅ 追加持仓` 0 行** ✗
+    #     · **空表**真跑 ⇒ `✅ 追加持仓 BTC` ✓
+    #   ⇒ 同一个代码、空表能追加、真实表不能 ⇒ 差异在 `positions` ✗
+    #   ⇒ **`positions` 是 `load_existing()` 的全部历史**（含 12-03 及之前的
+    #     BTC 行）⇒ `_covered` 含 `"BTC"` ⇒ `continue` 跳过 ✗
+    #   ⚠️ 这和 `_cpos_mv` / `_ca` **完全同一个 bug 模式**，
+    #      `fix_1209aa` 只修了后两处，**漏了这一处** ✗
+    #   ⇒ 加 `date` 过滤 ✓
+    _cov_today = (positions[positions["date"].astype(str).str[:10]
+                            == str(date)[:10]]
+                  if ("date" in positions.columns and len(positions))
+                  else positions.iloc[0:0])
     _covered = {str(r["symbol"]).split("-")[0].upper()
-                for _, r in positions.iterrows()} if len(positions) else set()
+                for _, r in _cov_today.iterrows()}
     _added = []                      # 本次追加了哪些币（供末尾汇总）✓
     for _d in _details:
         _ccy = str(_d.get("ccy") or "").upper()
