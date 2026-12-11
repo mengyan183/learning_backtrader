@@ -1,0 +1,9 @@
+{
+  "id": "t-20261211-171636-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_1203_full.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-11T17:16:36"
+}
