@@ -1,0 +1,9 @@
+{
+  "id": "t-20261211-093857-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_snap_gap.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-11T09:38:57"
+}
