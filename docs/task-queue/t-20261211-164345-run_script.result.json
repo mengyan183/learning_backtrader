@@ -1,0 +1,16 @@
+{
+  "id": "t-20261211-164345-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "fix_btc_cost_1203.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"fix_btc_cost_1203.py\", \"args\": [\"--apply\"], \"stdout\": \"============================================================\\n### 改 12-03/04 的 BTC 成本 ⇒ 62500（APPLY）\\n  文件 256 行\\n\\n### ① 匹配到 **2 行**（期望 2）\\n     2026-12-03   BTC        qty=0.014988     cost=**47495.3** ⇒ **62500**\\n     2026-12-04   BTC        qty=0.014988     cost=**47495.3** ⇒ **62500**\\n\\n### ② 改动\\n  旧 cost：[47495.2562, 47495.2562]\\n  新 cost：**62500**\\n  ⚠️ `price` / `market_value` **不动** ✓\\n\\n  备份 ⇒ positions.csv.bak-cost-20261211-164450\\n  ✅ 已写回：256 行\\n\\n### ③ 验证\\n     2026-12-03   cost=**62500** price=47495.3 ⇒ 浮亏 -224.89（-24.01%）\\n     2026-12-04   cost=**62500** price=47495.3 ⇒ 浮亏 -224.89（-24.01%）\\n\\n✅ **成本已改为 62500** ✓\\n\\n  回滚：cp positions.csv.bak-cost-20261211-164450 positions.csv\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-11T16:44:50",
+  "finished_at": "2026-12-11T16:44:50",
+  "duration_s": 0.48
+}
