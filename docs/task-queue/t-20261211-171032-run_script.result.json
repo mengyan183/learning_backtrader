@@ -1,0 +1,13 @@
+{
+  "id": "t-20261211-171032-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_1203_realized.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"probe_1203_realized.py\", \"args\": [], \"stdout\": \"============================================================\\n### ① `fills-history` 全量（**分页拉到底**）\\n  SPOT   第 1 页 7 条（新增 7）\\n  MARGIN 第 1 页 2 条（新增 2）\\n  ⇒ **2026-12-03 共 8 条**\\n     MARGIN BTC-USDT   sell  sz=0.027276     px=54293.8    fee=-1.4809176888  feeCcy=USDT\\n     MARGIN BTC-USDT   sell  sz=0.0027       px=54293.8    fee=-0.14659326    feeCcy=USDT\\n     SPOT   BTC-USDT   buy   sz=0.01116769   px=53000      fee=-0.000008934152 feeCcy=BTC\\n     SPOT   BTC-USDT   buy   sz=0.00594685   px=53000      fee=-0.00000475748 feeCcy=BTC\\n     SPOT   BTC-USDT   buy   sz=0.01288546   px=53000      fee=-0.000010308368 feeCcy=BTC\\n     SPOT   BTC-USDT   sell  sz=0.0299       px=52939.8    fee=-1.58290002    feeCcy=USDT\\n     SPOT   BTC-USDT   sell  sz=0.00007601   px=53816.4    fee=-0.004090584564 feeCcy=USDT\\n     SPOT   BTC-USDT   buy   sz=0.015        px=53000      fee=-0.000012      feeCcy=BTC\\n\\n### ② `/account/bills`（**账户**流水 —— 我之前查的是 `/asset/bills` ✗）\\n  code=0 | 总 2 条\\n  ⇒ **2026-12-03 共 0 条**\\n\\n### ③ `/trade/orders-history`（含已撤/部分成交）\\n  SPOT code=0 | 总 1 条\\n  ⇒ **2026-12-03 共 1 条**\\n     2026-12-03   BTC-USDT   buy   sz=0.015        avgPx=42000      state=filled\\n\\n============================================================\\n### ④ 按成本 **62500** 核算**已实现**盈亏\\n  卖 4 笔：qty=**0.05995201** 额=**3214.50** 均价=53617.91\\n  买 4 笔：qty=0.04500000 额=2385.00\\n  手续费（USDT 计价）：**3.2145**\\n\\n  【口径 A】卖出全部按 10月成本 62500 计：\\n     3214.50 − 0.05995201 × 62500 − 3.2145 = **-535.71**\\n\\n  【口径 B】FIFO（先用 10月的 0.029976@62500，再用 12-03 买入）：\\n     成本 = 3462.23 ⇒ **-250.94**\\n\\n  【口径 C】只看「10月那部分」的已实现：\\n     0.029976 × (53617.9 − 62500) − 3.2145 = **-269.46**\\n\\n  ⇒ 用户说 **−279.46** ⇒ 对比上面三个，看哪个最接近 ✓\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-11T17:11:31",
+  "finished_at": "2026-12-11T17:11:34",
+  "duration_s": 3.11
+}
