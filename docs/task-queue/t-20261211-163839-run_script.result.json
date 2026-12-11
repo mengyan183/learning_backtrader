@@ -1,0 +1,16 @@
+{
+  "id": "t-20261211-163839-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "backfill_btc_snapshots.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"backfill_btc_snapshots.py\", \"args\": [\"--apply\"], \"stdout\": \"============================================================\\n### 补 BTC 快照（APPLY）\\n  当前 256 行 | 日期 2026-09-22 → 2026-12-10\\n  2026-12-03   qty=0.014988   ⇒ **已有 BTC ⇒ 跳过**\\n  2026-12-04   qty=0.014988   ⇒ **已有 BTC ⇒ 跳过**\\n  2026-12-05   qty=0.029976   ⇒ **已有 BTC ⇒ 跳过**\\n  2026-12-06   qty=0.029976   ⇒ **已有 BTC ⇒ 跳过**\\n  2026-12-07   qty=0.029976   ⇒ **已有 BTC ⇒ 跳过**\\n  2026-12-08   qty=0.029976   ⇒ **已有 BTC ⇒ 跳过**\\n\\n⇒ 无需补（都已存在）✓\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-11T16:39:29",
+  "finished_at": "2026-12-11T16:39:30",
+  "duration_s": 0.49
+}
