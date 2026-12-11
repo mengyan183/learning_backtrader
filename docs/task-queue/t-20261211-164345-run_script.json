@@ -1,0 +1,12 @@
+{
+  "id": "t-20261211-164345-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "fix_btc_cost_1203.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "pending",
+  "created_at": "2026-12-11T16:43:45"
+}
