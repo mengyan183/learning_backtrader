@@ -54,28 +54,32 @@ def _load(name):
     return pd.read_csv(p, dtype={"symbol": str})
 
 
-def derive(positions):
-    """按 `symbol` 逐日比 `qty` 反推成交流水 ✓。
+_OUT_COLS = ["date", "symbol", "action", "quantity", "price"]
 
-    :returns: `DataFrame[date, symbol, action, quantity, price]` ✓（按日期升序 ✓）
+
+def _derive_one(d):
+    """**单个账户**的日期序列上逐日比 `qty` ⇒ 反推成交流水 ✓。
+
+    ⚠️ 只在**该账户自己的**日期序列上比 ✗ —— 这是 2026-12-11 分账户改造的
+       核心：股票只在工作日有快照、crypto 每天都有 ✓
     """
-    if positions is None or positions.empty:
-        return pd.DataFrame(columns=["date", "symbol", "action",
-                                     "quantity", "price"])
-    missing = set(REQUIRED) - set(positions.columns)
-    if missing:
-        raise ValueError("positions 缺少列：%s" % missing)
-
-    d = positions.copy()
-    d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
-    d["qty"] = pd.to_numeric(d["qty"], errors="coerce").fillna(0.0)
-    # 同一天同标的可能多行（多账户 ✓）⇒ 先按日汇总 ✓
+    # 同一天同标的可能多行 ⇒ 先按日汇总 ✓
     agg = d.groupby(["date", "symbol"], as_index=False).agg(
         qty=("qty", "sum"),
         price=("price", "last") if "price" in d.columns else ("qty", "size"))
 
     dates = sorted(agg["date"].unique())
     syms = sorted(agg["symbol"].unique())
+    # 🔴 2026-12-11：**这里**不能**改成 `ffill`** ✗（试过，回滚）
+    #   事故：`merge_trades` 报 `反推有、合并无 1 笔：2026-12-09|BTC|buy` ✗
+    #   我一度以为是 `fillna(0)` 的语义错，改成 `.ffill()` ✗
+    #   ⇒ **立刻被 `test_vanished_symbol_is_full_sell` 打回** ✗
+    #     那个测试的语义是对的：**标的不再出现在快照里 = 清仓** ✓
+    #   ⇒ 真正的根因是**日期轴混用**（股票工作日 / crypto 自然日）✗
+    #     而不是「缺失该怎么解读」✗
+    #   ⇒ 修法：**分账户各自比**（见 `derive`）✓
+    #   ⚠️ 教训：`fillna(0)` 的语义依赖「该账户快照完整」这个**前提**
+    #     ⇒ 前提不成立时，该修**前提**，不是改**解读** ✗
     wide = (agg.pivot(index="date", columns="symbol", values="qty")
             .reindex(index=dates, columns=syms).fillna(0.0))   # 缺失 = 无持仓 ✓
     px = (agg.pivot(index="date", columns="symbol", values="price")
@@ -104,8 +108,50 @@ def derive(positions):
                           else None),
             })
         prev = cur
-    return pd.DataFrame(rows, columns=["date", "symbol", "action",
-                                       "quantity", "price"])
+    return pd.DataFrame(rows, columns=_OUT_COLS)
+
+
+def derive(positions):
+    """按 `symbol` 逐日比 `qty` 反推成交流水 ✓（**分账户各自比** ✗）。
+
+    🔴 2026-12-11：**必须分账户** ✗✗✗
+      背景：`sync_positions` 改成「股票 = 美东**交易日** / crypto = 美东**自然日**」✓
+        ⇒ `positions.csv` 会出现「**只有 crypto** 的日期」（周六/周日）✗
+      事故（未分账户时）：补了 12-05/06 的 BTC 行 ⇒
+        · 12-04 有 YINN 157、12-05 没有（美股周六不交易）
+        · 旧逻辑用**单一日期轴** ⇒ 认为 YINN 在 12-05 **清仓** ✗
+        · 12-07 又有 157 ⇒ 认为**重新买入** ✗
+        ⇒ 凭空产生 `12-05|YINN|sell` + `12-07|YINN|buy` 两笔假交易 ✗
+      ⇒ 修法：**每个账户只在它自己的日期序列上比** ✓
+        · 股票：12-04 → 12-07（跳过周末）✓
+        · crypto：12-04 → 12-05 → 12-06 → 12-07（逐日）✓
+      ⚠️ 单账户（或没有 `account` 列）⇒ 走原逻辑 ✓（兼容旧测试 fixture）
+
+    :returns: `DataFrame[date, symbol, action, quantity, price]` ✓（按日期升序 ✓）
+    """
+    if positions is None or positions.empty:
+        return pd.DataFrame(columns=_OUT_COLS)
+    missing = set(REQUIRED) - set(positions.columns)
+    if missing:
+        raise ValueError("positions 缺少列：%s" % missing)
+
+    d = positions.copy()
+    d["date"] = pd.to_datetime(d["date"]).dt.strftime("%Y-%m-%d")
+    d["qty"] = pd.to_numeric(d["qty"], errors="coerce").fillna(0.0)
+
+    # 分账户：**各自在各自的日期序列上比** ✓
+    if "account" in d.columns and d["account"].nunique(dropna=True) > 1:
+        parts = []
+        for _acc, _sub in d.groupby("account", sort=True):
+            _r = _derive_one(_sub)
+            if len(_r):
+                parts.append(_r)
+        if not parts:
+            return pd.DataFrame(columns=_OUT_COLS)
+        out = pd.concat(parts, ignore_index=True)
+        return (out.sort_values(["date", "symbol"], kind="stable")
+                .reset_index(drop=True))
+    return _derive_one(d)
 
 
 def audit(derived, logged, tol=1e-6):
