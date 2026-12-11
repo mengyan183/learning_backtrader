@@ -1,0 +1,13 @@
+{
+  "id": "t-20261211-160711-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_fillid.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"probe_fillid.py\", \"args\": [], \"stdout\": \"============================================================\\n### ① 逐 instType 的**全部字段**\\n\\n  ---- SPOT（7 条）----\\n     fillId=None                     tradeId=1098263930               ordId=4153805706396790785\\n       buy    BTC-USDT     sz=0.015        px=42000\\n     fillId=None                     tradeId=1094978911               ordId=4153710675312865281\\n       buy    BTC-USDT     sz=0.015        px=53000\\n     fillId=None                     tradeId=1094926707               ordId=4153709109528850433\\n       sell   BTC-USDT     sz=0.00007601   px=53816.4\\n     fillId=None                     tradeId=1094887224               ordId=4153688208741593089\\n       sell   BTC-USDT     sz=0.0299       px=52939.8\\n     fillId=None                     tradeId=1094809312               ordId=4153673259671711746\\n       buy    BTC-USDT     sz=0.01288546   px=53000\\n     fillId=None                     tradeId=1094809311               ordId=4153673259671711746\\n       buy    BTC-USDT     sz=0.01116769   px=53000\\n     fillId=None                     tradeId=1094809310               ordId=4153673259671711746\\n       buy    BTC-USDT     sz=0.00594685   px=53000\\n\\n  ---- MARGIN（2 条）----\\n     fillId=None                     tradeId=1094771284               ordId=4153665929034952707\\n       sell   BTC-USDT     sz=0.027276     px=54293.8\\n     fillId=None                     tradeId=1094771283               ordId=4153665929034952707\\n       sell   BTC-USDT     sz=0.0027       px=54293.8\\n\\n### ② `fillId` 是否相同（**决定性判据**）\\n  SPOT   fillId 0 个：[]\\n  MARGIN fillId 0 个：[]\\n  ⇒ **交集 0 个**\\n     ⇒ **不同成交** ⇒ `0.059952` 是真实总量 ⇒ 改成 `0.029976` **错误** ✗ 要回滚 ✗\\n\\n### ③ `ordId` 是否相同（辅助判据）\\n  SPOT   ordId 5 个\\n  MARGIN ordId 1 个\\n  ⇒ 交集 **0** 个\\n\\n### ④ 数量/价格对比\\n  SPOT   sell 2 条 | 合计 **0.02997601** | 价格 [52939.8, 53816.4]\\n  MARGIN sell 2 条 | 合计 **0.02997600** | 价格 [54293.8]\\n  ⇒ 全部 sell 合计 **0.05995201**\\n     ⇒ 若 `fillId` 无交集 ⇒ 正确值是 **0.05995201**（= trade_log 原来的 0.059952）\\n\\n============================================================\\n🔴 结论：`fillId` **无交集** ⇒ 是**两批独立成交** ✓\\n   ⇒ 原 `0.059952` **是对的** ✗\\n   ⇒ 现在改成 `0.029976` **是错的** ⇒ **必须回滚** ✗\\n\\n   回滚命令（在 Mac 上）：\\n     cd <repo>/Data\\n     cp trade_log.csv.bak-20261211-155724 trade_log.csv\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-11T16:08:11",
+  "finished_at": "2026-12-11T16:08:13",
+  "duration_s": 1.61
+}
