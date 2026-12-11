@@ -143,12 +143,29 @@ def main():
             rows = r.get("data") or []
             print("  %-6s code=%s | **%d 条**"
                   % (inst_type, r.get("code"), len(rows)))
-            for x in sorted(rows, key=lambda y: int(y.get("cTime") or 0)):
+            # 🔴 2026-12-11：**用 `fillTime` 不用 `cTime`** ✗✗
+            #   事故：`orders-history` 显示 `2026-12-03 18:57 buy 0.015 @ 42000` ✗
+            #     而 `fills-history` 里那笔在 **12-05** ✓ 差 1.5 天 ✗
+            #   实测原始值（`probe_ctime.py`）：
+            #     `cTime    = 1796295456797` ⇒ **12-03 18:57:36**（**下单**）
+            #     `fillTime = 1796425754260` ⇒ **12-05 07:09:14**（**成交**）
+            #   ⇒ **订单挂了两天**（12-03 挂 42000 的限价买、12-05 才成交）✓
+            #   ⇒ `cTime` **不是** bug，是**语义不同** ✗ 我用错了 ✗
+            #   ⇒ **对账/分析一律用 `fillTime`**（成交时刻）✓
+            #   ⚠️ `fills-history` 的 `ts` 就是成交时刻 ✓ 所以生产代码没问题 ✓
+            for x in sorted(rows, key=lambda y: int(
+                    y.get("fillTime") or y.get("uTime") or 0)):
+                _t = x.get("fillTime") or x.get("uTime")
+                _note = ""
+                if (x.get("fillTime") and x.get("cTime")
+                        and int(x["fillTime"]) - int(x["cTime"]) > 3600000):
+                    _note = "  ← **挂单 %.1f 天**" % (
+                        (int(x["fillTime"]) - int(x["cTime"])) / 86400000.0)
                 print("     %s %-10s %-5s sz=%-12s avgPx=%-10s "
-                      "filled=%-10s state=%s"
-                      % (_d8(x.get("cTime")), x.get("instId"),
+                      "filled=%-10s state=%s%s"
+                      % (_d8(_t), x.get("instId"),
                          x.get("side"), x.get("sz"), x.get("avgPx"),
-                         x.get("accFillSz"), x.get("state")))
+                         x.get("accFillSz"), x.get("state"), _note))
         except Exception as e:                        # noqa: BLE001
             print("  %-6s ❌ %s" % (inst_type, str(e)[:120]))
 

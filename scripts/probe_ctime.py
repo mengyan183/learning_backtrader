@@ -50,15 +50,29 @@ def main():
         return 1
     _tz8 = dt.timezone(dt.timedelta(hours=8))
 
-    def _conv(raw, unit="ms"):
+    def _conv(raw, unit="auto"):
+        """毫秒/秒自动判定（🔴 2026-12-11：**必须 auto** ✗）。
+
+        事故：我原来硬编码 `unit="s"` 去「试一下」⇒ 把毫秒值当秒
+          ⇒ `year 58892 is out of range` ⇒ **整个探针崩** ✗
+        ⇒ 改成**按量级自动判定**：
+          · `> 1e11` ⇒ 毫秒（2026 年的毫秒约 1.79e12）
+          · 否则 ⇒ 秒 ✓
+        """
         try:
             _n = float(str(raw).strip())
         except Exception:                             # noqa: BLE001
             return "?"
-        if unit == "ms":
+        if _n <= 0:
+            return "?"
+        if unit == "ms" or (unit == "auto" and _n > 1e11):
             _n = _n / 1000.0
-        return dt.datetime.fromtimestamp(_n, dt.timezone.utc).astimezone(
-            _tz8).strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            return dt.datetime.fromtimestamp(
+                _n, dt.timezone.utc).astimezone(_tz8).strftime(
+                    "%Y-%m-%d %H:%M:%S")
+        except (ValueError, OSError, OverflowError):
+            return "（超范围）"
 
     # ---------- ① orders-history 全字段 ----------
     print("=" * 60)
@@ -78,12 +92,12 @@ def main():
                 if k in x:
                     print("     %-12s %s" % (k, x.get(k)))
             _c = x.get("cTime")
-            print("     ⇒ cTime 按**毫秒**：%s" % _conv(_c, "ms"))
-            print("     ⇒ cTime 按**秒**  ：%s" % _conv(_c, "s"))
+            print("     ⇒ cTime  = **%s**（**下单**时间）" % _conv(_c))
             if x.get("fillTime"):
-                print("     ⇒ fillTime 毫秒：%s" % _conv(x["fillTime"], "ms"))
+                print("     ⇒ fillTime = **%s**（**成交**时间 ⇒ 对账该用这个）✓"
+                      % _conv(x["fillTime"]))
             if x.get("uTime"):
-                print("     ⇒ uTime 毫秒   ：%s" % _conv(x["uTime"], "ms"))
+                print("     ⇒ uTime  = %s（最后更新）" % _conv(x["uTime"]))
     except Exception as e:                            # noqa: BLE001
         print("  ❌ %s: %s" % (type(e).__name__, str(e)[:150]))
 
