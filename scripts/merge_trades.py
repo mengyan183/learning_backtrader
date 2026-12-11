@@ -136,6 +136,30 @@ def _load(name):
     return pd.read_csv(p, dtype={"symbol": str})
 
 
+#: 现货对后缀 ⇒ 对账时**去掉**（`BTC-USDT` 与 `BTC` 是同一个标的 ✓）
+#: 🔴 2026-12-11：**必须有这一步** ✗✗
+#:   事故：对账报 2 笔「反推有、合并无」：
+#:     `2026-12-03|BTC|buy`、`2026-12-05|BTC|buy` ✗
+#:   根因：**两边 symbol 格式不同**
+#:     · `positions.csv`（→ `derive_trades` → `trade_log_derived.csv`）
+#:       `sync_okx` 写的是**币种** `BTC` ✓
+#:     · `trade_log.csv`（人工/`okx_trades_probe`）写的是**交易对** `BTC-USDT` ✓
+#:   而 `_norm` 只做 `.upper()` ⇒ `BTC` ≠ `BTC-USDT` ⇒ **永远匹配不上** ✗
+#:   ⇒ 对账键统一用**基础币种** ✓
+#:   ⚠️ 只去**稳定币计价对**后缀（`-USDT`/`-USDC`/`-USD`）✗
+#:     **不能**用 `split("-")[0]` —— 会把 `BRK-B` 拆成 `BRK` ✗
+_QUOTE_SUFFIXES = ("-USDT", "-USDC", "-USD")
+
+
+def _base_symbol(sym):
+    """把 `BTC-USDT` 归一到 `BTC` ✓；`YINN`/`BRK-B` 原样返回 ✓。"""
+    s = str(sym or "").upper()
+    for _suf in _QUOTE_SUFFIXES:
+        if s.endswith(_suf) and len(s) > len(_suf):
+            return s[:-len(_suf)]
+    return s
+
+
 def _norm(df, source):
     """统一列名与格式 ✓（缺列补 `None` ✗）；并打 `asset_type` ✓。"""
     d = df.copy()
@@ -242,8 +266,13 @@ def main(argv=None):
             print("  ⚠️ 反推文件不存在 ✗ ⇒ 先跑 `derive_trades.py --write` ✓")
         else:
             d = _norm(der, "derived")
-            k1 = set(out["date"] + "|" + out["symbol"] + "|" + out["action"])
-            k2 = set(d["date"] + "|" + d["symbol"] + "|" + d["action"])
+            # ⚠️ 拼键时**归一化 symbol**（`BTC-USDT` ⇒ `BTC`）✓
+            #   只在键上归一化 —— `out["symbol"]` 本身不改 ✓
+            #   （`trade_log_merged.csv` 要保持原始 symbol，避免影响下游 ✗）
+            k1 = set(out["date"] + "|" + out["symbol"].map(_base_symbol)
+                     + "|" + out["action"])
+            k2 = set(d["date"] + "|" + d["symbol"].map(_base_symbol)
+                     + "|" + d["action"])
             miss = k2 - k1
             # MT-65 ✓：读 splits.csv 分类 —— verified=1 豁免 / verified=0 仅提示 /
             # 无匹配才是疑似漏单 ✗（不再硬编码具体合股 ✓）
