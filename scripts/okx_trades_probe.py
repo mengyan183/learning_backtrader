@@ -94,9 +94,22 @@ def s_balance(sp, creds):
 
 
 def s_fills(sp, creds):
-    """返回 [(日期, 标的, side, 数量, 价格)] ✓ 只留 SINCE 之后的"""
+    """返回 [(日期, 标的, side, 数量, 价格)] ✓ 只留 SINCE 之后的。
+
+    🔴 2026-12-11：**必须按 `fillId` 去重** ✗✗✗
+      事故：`trade_log.csv` 里 12-03 的
+        `sell 0.059952` = **2 × 0.02997601**（OKX 实际卖出总量）✗
+      根因（推断）：本函数遍历 `SPOT`/`MARGIN`/`SWAP` 三种 `instType` ✗
+        而**跨币种保证金模式**下，同一笔现货成交可能在
+        `SPOT` 和 `MARGIN` **都返回** ⇒ 没有去重就**累加两次** ✗
+        ⇒ 聚合出的 sell 正好 2 倍 ✓ 与实测吻合
+      ⇒ 用 `fillId` 去重（OKX 的成交唯一标识）✓
+      ⚠️ 没有 `fillId` 时退回 `(instId, ts, fillSz, fillPx, side)` 组合键 ✓
+    """
     print("\n### ③ 成交明细（fills-history）")
     out = []
+    _seen = set()
+    _dup = 0
     for inst_type in ("SPOT", "MARGIN", "SWAP"):
         path = ("/api/v5/trade/fills-history?instType=%s&limit=50"
                 % inst_type)
@@ -118,8 +131,19 @@ def s_fills(sp, creds):
             qty, px = _num(f.get("fillSz")), _num(f.get("fillPx"))
             if qty is None or px is None:
                 continue
+            # 去重键：优先 `fillId`，否则用「标的+时间戳+数量+价格+方向」
+            _key = (str(f.get("fillId") or "").strip()
+                    or "|".join(str(f.get(k) or "") for k in
+                                ("instId", "ts", "fillSz", "fillPx", "side")))
+            if _key in _seen:
+                _dup += 1
+                continue
+            _seen.add(_key)
             out.append((dt.astimezone(timezone(timedelta(hours=8))).date().isoformat(),
                         f.get("instId"), f.get("side"), qty, px))
+    if _dup:
+        print("  ⚠️ **去重丢弃 %d 条**（`SPOT`/`MARGIN` 重复返回）✗" % _dup)
+        print("     ⇒ 这就是 `sell 0.059952 = 2 × 0.029976` 的根因 ✓")
     print("\n  ⇒ 12-02 之后的成交 **%d** 条" % len(out))
     for d, inst, side, qty, px in out:
         print("     %s %-16s %-4s qty=%-12g px=%g" % (d, inst, side, qty, px))
@@ -179,6 +203,73 @@ def s_apply(fills, apply):
     print("\n  ✅ 已追加 %d 行到 %s" % (len(rows), TRADE_LOG.name))
 
 
+def s_bills(sp, creds):
+    """查**资金流水**（`/asset/bills`）—— 成交之外的钱去哪了 ✓。
+
+    🔴 2026-12-11：**对账算不平的第三类原因：转账** ✗✗
+      事故：12-03 的 BTC 数量对不上
+        · 12-02 持仓          0.029976
+        · 12-03 OKX 净成交    +0.01502399（buy 0.045 − sell 0.02997601）
+        · ⇒ 12-03 应有        **0.04499999**
+        · 而快照是            **0.014988**
+        · ⇒ 差 **0.030012** ✗
+      而 `fills-history` **只含成交，不含转账/提币** ✗
+      ⇒ 必须查 `/asset/bills`（资金流水）才能看到那 0.03 BTC 去哪了 ✓
+
+    `type` 字段（OKX 文档）：
+      `1` 充值 / `2` 提币 / `3` 划转（母子账户）/ `4` 小额资产兑换 /
+      `5` 交易 / `6` 闪兑 / `7` 大宗交易 / `8` 价差交易 / `9` 借币 /
+      `10` 还币 / `11` 系统换币 / `12` 策略划拨 / `13` 大宗交易划拨 /
+      `14` 跨币种保证金 / `15` 交割 / `16` 行权 / `17` 期权行权 /
+      `18` 资金费 / `19` 自动换币 / `20` 自动借币 / `22` 手动换币 /
+      `24` 跟单 / `25` 跟单划转
+    ⚠️ **只打印，不写表** —— 转账是「账户间划转」，不是「交易」✗
+       要进 `trade_log` 得先想清楚语义（本次不做）✓
+    """
+    print("\n### ⑤ 资金流水（`/asset/bills`）—— 查**转账/提币**")
+    _TYPES = {1: "充值", 2: "提币", 3: "划转", 4: "小额兑换",
+              5: "交易", 6: "闪兑", 9: "借币", 10: "还币",
+              11: "系统换币", 14: "跨币种保证金", 22: "手动换币"}
+    try:
+        r = sp._okx_request(creds, "/api/v5/asset/bills?limit=100")
+        rows = (r.get("data") or [])
+        print("  code=%s | 条数 **%d**" % (r.get("code"), len(rows)))
+        if not rows:
+            print("  ⇒ **无资金流水** ✓")
+            return
+        _hit = []
+        for x in rows:
+            ts = _num(x.get("ts"))
+            if not ts:
+                continue
+            dt = datetime.fromtimestamp(ts / 1000, tz=timezone.utc)
+            if dt < SINCE:
+                continue
+            _hit.append((dt, x))
+        print("  ⇒ 12-02 之后 **%d** 条" % len(_hit))
+        for dt, x in sorted(_hit, key=lambda y: y[0]):
+            _t = _num(x.get("type"))
+            _t_txt = _TYPES.get(int(_t) if _t is not None else -1,
+                                "type=%s" % x.get("type"))
+            _amt = _num(x.get("balChg")) or 0.0
+            _bal = _num(x.get("bal"))
+            _d8 = dt.astimezone(timezone(timedelta(hours=8))).date().isoformat()
+            print("     %-12s %-6s %-12s balChg=%-16g bal=%s"
+                  % (_d8, _t_txt, x.get("ccy"), _amt, _bal))
+        # 只看「非交易」类的合计（转账/提币才是对账缺口的嫌疑）
+        _non_trade = [(d, x) for d, x in _hit
+                      if int(_num(x.get("type")) or 0) != 5]
+        if _non_trade:
+            print("\n  ⚠️ **非交易类流水 %d 条**（转账/提币/换币等）✗"
+                  % len(_non_trade))
+            print("     ⇒ 这些**不会出现在 `fills-history`** ⇒")
+            print("       快照变化 ≠ 成交净额时，先看这里 ✓")
+        else:
+            print("\n  ⇒ 全部是交易类（`type=5`）⇒ 无转账 ✓")
+    except Exception as e:                                # noqa: BLE001
+        print("  ❌ %s: %s" % (type(e).__name__, str(e)[:150]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true",
@@ -196,6 +287,9 @@ def main():
     s_balance(sp, creds)
     fills = s_fills(sp, creds)
     s_apply(fills, args.apply)
+    # 🔴 2026-12-11：**查转账** —— `fills-history` 不含转账 ⇒
+    #   快照变化 ≠ 成交净额时，答案常在这里 ✓
+    s_bills(sp, creds)
     return 0
 
 
