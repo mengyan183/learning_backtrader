@@ -96,20 +96,34 @@ def s_balance(sp, creds):
 def s_fills(sp, creds):
     """返回 [(日期, 标的, side, 数量, 价格)] ✓ 只留 SINCE 之后的。
 
-    🔴 2026-12-11：**必须按 `fillId` 去重** ✗✗✗
-      事故：`trade_log.csv` 里 12-03 的
-        `sell 0.059952` = **2 × 0.02997601**（OKX 实际卖出总量）✗
-      根因（推断）：本函数遍历 `SPOT`/`MARGIN`/`SWAP` 三种 `instType` ✗
-        而**跨币种保证金模式**下，同一笔现货成交可能在
-        `SPOT` 和 `MARGIN` **都返回** ⇒ 没有去重就**累加两次** ✗
-        ⇒ 聚合出的 sell 正好 2 倍 ✓ 与实测吻合
-      ⇒ 用 `fillId` 去重（OKX 的成交唯一标识）✓
-      ⚠️ 没有 `fillId` 时退回 `(instId, ts, fillSz, fillPx, side)` 组合键 ✓
+    🔴 2026-12-11：**不要按 `fillId` 去重** ✗✗✗（试过，已回滚）
+      我一度以为 `trade_log` 的 `sell 0.059952` 是
+      「`SPOT` + `MARGIN` 同一批成交被算两次」（`0.059952 = 2 × 0.02997601`）✗
+      于是加了 `fillId` 去重 ✗
+
+      **但实测证明这个推断是错的**（`probe_fillid.py`，2026-12-11）：
+        SPOT   ordId：4153805706396790785 / 4153710675312865281 /
+                      4153709109528850433 / 4153688208741593089 /
+                      4153673259671711746（**5 个不同订单**）
+        MARGIN ordId：4153665929034952707（**1 个订单**）
+        ⇒ **ordId 交集 0 个** ⇒ **两批独立成交** ✓
+        ⇒ `SPOT sell 0.02997601` + `MARGIN sell 0.02997600`
+          = **0.05995201** ≈ 原值 `0.059952` ✓ **原值是对的** ✓
+
+      旁证：
+        · 卖价：`SPOT` `52939.8/53816.4` vs `MARGIN` `54293.8`
+          ⇒ 差 2.6% ⇒ 同一批的话价格该相同 ✗
+        · 净持仓：`0.045 − 0.05995201 = −0.01495201`
+          ⇒ `0.029976 − 0.01495201 = 0.01502399`
+          ⇒ 快照 `0.014988` ⇒ 差 `0.000036`（手续费）✓
+
+      ⚠️ 而且 OKX **不返回 `fillId`**（实测全是 `None`）✗
+        ⇒ 去重只能退回 `(instId, ts, fillSz, fillPx, side)` 组合键 ✗
+        ⇒ 一旦某天 `ts` 相同就会**误删真实成交** ✗
+      ⇒ **撤掉去重，恢复原样** ✓（`SPOT`/`MARGIN` 都要累加）
     """
     print("\n### ③ 成交明细（fills-history）")
     out = []
-    _seen = set()
-    _dup = 0
     for inst_type in ("SPOT", "MARGIN", "SWAP"):
         path = ("/api/v5/trade/fills-history?instType=%s&limit=50"
                 % inst_type)
@@ -131,19 +145,8 @@ def s_fills(sp, creds):
             qty, px = _num(f.get("fillSz")), _num(f.get("fillPx"))
             if qty is None or px is None:
                 continue
-            # 去重键：优先 `fillId`，否则用「标的+时间戳+数量+价格+方向」
-            _key = (str(f.get("fillId") or "").strip()
-                    or "|".join(str(f.get(k) or "") for k in
-                                ("instId", "ts", "fillSz", "fillPx", "side")))
-            if _key in _seen:
-                _dup += 1
-                continue
-            _seen.add(_key)
             out.append((dt.astimezone(timezone(timedelta(hours=8))).date().isoformat(),
                         f.get("instId"), f.get("side"), qty, px))
-    if _dup:
-        print("  ⚠️ **去重丢弃 %d 条**（`SPOT`/`MARGIN` 重复返回）✗" % _dup)
-        print("     ⇒ 这就是 `sell 0.059952 = 2 × 0.029976` 的根因 ✓")
     print("\n  ⇒ 12-02 之后的成交 **%d** 条" % len(out))
     for d, inst, side, qty, px in out:
         print("     %s %-16s %-4s qty=%-12g px=%g" % (d, inst, side, qty, px))

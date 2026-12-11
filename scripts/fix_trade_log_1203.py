@@ -1,6 +1,35 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""修正 `trade_log.csv` 里 12-03 那笔错的 `sell 0.059952`（2026-12-11）。
+"""🔴🔴 **本脚本已废弃 —— 禁止执行** ✗✗✗（2026-12-11 当天废弃）
+
+【为什么废弃】
+  它基于一个**错误推断**：`0.059952 = 2 × 0.02997601`
+    ⇒ 以为「同一批成交被 `SPOT`/`MARGIN` 算了两次」✗
+
+  **实测证伪**（`probe_fillid.py`，2026-12-11）：
+    SPOT   ordId：4153805706396790785 / 4153710675312865281 /
+                  4153709109528850433 / 4153688208741593089 /
+                  4153673259671711746（**5 个不同订单**）
+    MARGIN ordId：4153665929034952707（**1 个订单**）
+    ⇒ **ordId 交集 0 个** ⇒ **两批独立成交** ✓
+    ⇒ `SPOT sell 0.02997601` + `MARGIN sell 0.02997600`
+      = **0.05995201** ≈ 原值 `0.059952` ✓ **原值是对的** ✓
+
+  旁证：
+    · 卖价 `SPOT 52939.8/53816.4` vs `MARGIN 54293.8` ⇒ 差 2.6% ✗
+    · 净持仓 `0.045 − 0.05995201 = −0.01495201`
+      ⇒ `0.029976 − 0.01495201 = 0.01502399`
+      ⇒ 快照 `0.014988` ⇒ 差 `0.000036`（手续费）✓
+
+  ⚠️ 本脚本**已经跑过一次**（`t-20261211-155620`）⇒ 把 `0.059952`
+    错改成了 `0.029976` ✗
+    ⇒ 已由 `rollback_trade_log.py` 回滚 ✓
+
+  ⇒ **保留本文件只为留痕**，`main()` 直接拒绝执行 ✗
+  ⇒ 要改 `trade_log` 请用 `rollback_trade_log.py` ✓
+
+原始说明（已作废）：
+  修正 `trade_log.csv` 里 12-03 那笔错的 `sell 0.059952`（2026-12-11）。
 
 【为什么错】
   OKX `fills-history` 的 **真相**（12-03 共 6 条）：
@@ -61,6 +90,25 @@ NEW_PX = 52939.85
 
 
 def main():
+    # 🔴🔴 2026-12-11：**拒绝执行** ✗✗✗
+    #   本脚本基于**错误推断**（详见模块 docstring）⇒ 已把 `trade_log`
+    #   的 `0.059952` 错改成 `0.029976` ✗
+    #   ⇒ 直接退出，防止再被误跑 ✓
+    # ⚠️ `reconfigure` 必须在**任何 print 之前** ✗
+    #   （Windows 的 GBK 控制台编码不了 emoji ⇒ `UnicodeEncodeError` ✗）
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:                                     # noqa: BLE001
+        pass
+    print("=" * 60)
+    print("🔴 **本脚本已废弃，拒绝执行** ✗")
+    print("   原因：基于错误推断（`0.059952` 其实是 `SPOT`+`MARGIN`")
+    print("         两批**独立**成交的真实总量，不是 2 倍错误）✗")
+    print("   证据：`probe_fillid.py` 实测 `ordId` 交集 0 个 ✓")
+    print("   ⇒ 要修 `trade_log` 请用 `rollback_trade_log.py` ✓")
+    print("=" * 60)
+    return 1
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true", help="真写回")
     ap.add_argument("--dry-run", action="store_true", help="只看不改")
