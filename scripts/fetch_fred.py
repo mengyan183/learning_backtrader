@@ -34,7 +34,14 @@ RAW = os.path.join(REPO, "Data", "raw")
 BASE = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=%s"
 API_URL = ("https://api.stlouisfed.org/fred/series/observations"
            "?series_id=%s&api_key=%s&file_type=json&observation_start=1776-07-04")
-PROXY = "http://127.0.0.1:7890"
+#: 🔴 2026-12-11：**可用 `FRED_PROXY` 环境变量覆盖** ✗
+#   事故：`api-key` 通道**没传代理**（见 `fetch_series`）⇒ 靠环境变量
+#     `http_proxy` 生效 ✗ 而 launchd 启动的每日链**没有**那些变量 ✗
+#     ⇒ 走直连 ⇒ `api.stlouisfed.org` 国内**时好时坏** ✗
+#     实测（12-11）：`fetch_fred.py rc=1`，日志写「FRED DGS10 下载失败
+#       （key 通道不可达）」✗ 而同一脚本**免 key 通道**有代理 fallback ✓
+#     ⇒ 有 key 时反而更容易失败 ✗ 荒谬 ✓
+PROXY = os.environ.get("FRED_PROXY") or "http://127.0.0.1:7890"
 SERIES = {
     "DFF": "有效联邦基金利率(%)，1954-至今，fed 因子 level 分量官方源",
     "T10Y2Y": "10Y-2Y 国债利差(%)，2000-至今，term/宏观观察指标",
@@ -71,22 +78,36 @@ def fetch_series(sid, debug=False):
     key = read_fred_key()
     if key:
         url = API_URL % (sid, key)
-        try:
-            raw = urllib.request.urlopen(url, timeout=25).read().decode("utf-8")
-            obs = (json.loads(raw) or {}).get("observations", []) or []
-            lines = ["observation_date,%s" % sid] + [
-                "%s,%s" % (o.get("date"), o.get("value"))
-                for o in obs
-                if o.get("value", ".") not in (".", "", None)
-            ]
-            if debug:
-                print(f"[fred] {sid} 走 api-key：{len(lines)-1} 行，"
-                      f"首行 {lines[1]}，尾行 {lines[-1]}")
-            return lines, "api-key"
-        except Exception as e:
-            if debug:
-                print(f"[fred] {sid} api-key 失败: {e}")
-            raise SystemExit(f"FRED {sid} 下载失败（key 通道不可达）")
+        # 🔴 2026-12-11：**api-key 通道也必须走代理** ✗✗
+        #   原来这里是裸 `urllib.request.urlopen(url)` ✗
+        #   ⇒ 只靠环境变量 `http_proxy` 生效 ✗
+        #   ⇒ launchd 启动的每日链**没有**该变量 ⇒ 走直连 ⇒ 时好时坏 ✗
+        #   实测（12-11）：`rc=1`，日志「FRED DGS10 下载失败（key 通道不可达）」✗
+        #   ⚠️ 而**免 key 通道**（下方）有代理 fallback ✓ ⇒ 有 key 反而更脆 ✗
+        #   ⇒ 与免 key 通道一致：**直连先试、失败走代理** ✓
+        _api_err = None
+        for _label, _op in (
+            ("direct", urllib.request.build_opener()),
+            ("proxy", urllib.request.build_opener(
+                urllib.request.ProxyHandler({"http": PROXY, "https": PROXY}))),
+        ):
+            try:
+                raw = _op.open(url, timeout=25).read().decode("utf-8")
+                obs = (json.loads(raw) or {}).get("observations", []) or []
+                lines = ["observation_date,%s" % sid] + [
+                    "%s,%s" % (o.get("date"), o.get("value"))
+                    for o in obs
+                    if o.get("value", ".") not in (".", "", None)
+                ]
+                if debug:
+                    print(f"[fred] {sid} 走 api-key({_label})：{len(lines)-1} 行，"
+                          f"首行 {lines[1]}，尾行 {lines[-1]}")
+                return lines, "api-key"
+            except Exception as e:                        # noqa: BLE001
+                _api_err = e
+                if debug:
+                    print(f"[fred] {sid} api-key({_label}) 失败: {e}")
+        raise SystemExit(f"FRED {sid} 下载失败（key 通道不可达）：{_api_err}")
     url = BASE % sid
     for label, opener in (
         ("direct", urllib.request.build_opener()),

@@ -583,8 +583,16 @@ def test_brief_body_shows_account_detail():
         "accounts_detail": {
             "stock": {"net_value": 9584.6, "securities_mv": 10465.0,
                       "cash": -880.4, "date": "2026-10-30"},
+            # 🔴 2026-12-11：**fixture 必须带 `note`** ✗
+            #   `sync_positions` 会写 `note`（「含借币负债」/「无负债」）✓
+            #   而显示层**照抄 note**（判据在数据源，不在显示层 ✓）
+            #   ⇒ 这个 fixture 原来**没有 `note`** ⇒ 显示「负债状态见 note」✗
+            #     ⇒ 断言「含借币负债」失败 ✗
+            #   ⚠️ 不是代码 bug —— 是 fixture 与真实数据结构不一致 ✗
             "crypto": {"net_value": 2742.3, "securities_mv": 2318.0,
-                       "cash": 424.3, "date": "2026-10-30"},
+                       "cash": 424.3, "date": "2026-10-30",
+                       "note": "OKX 动态同步；含借币负债，净值≈USDT 余额；"
+                               "日期口径=美东交易日"},
         },
     }
 
