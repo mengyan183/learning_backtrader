@@ -89,6 +89,32 @@ def trading_date(now_et=None):
     return d.isoformat()
 
 
+def crypto_date(now_et=None):
+    """crypto 快照的日期 = **美东自然日**（含周末）✓。
+
+    🔴 2026-12-11：**crypto 7×24，不能用交易日口径** ✗✗✗
+      事故：OKX 在**周六 12-05** 买入 0.015 BTC ✓
+        ⇒ 但 `trading_date()` 把 12-05 回退到 **12-04** ✗
+        ⇒ 12-04 的快照**没有 BTC 行** ⇒ 这笔买入**完全丢失** ✗
+        ⇒ `positions.csv` 的 BTC 行变成「12-02 有 → 12-03~12-08 缺 → 12-09 有」
+        ⇒ `derive_trades` 按相邻日差集反推 ⇒ **假 sell + 假 buy** ✗
+        ⇒ `merge_trades` 报 `反推有、合并无：2026-12-09|BTC|buy` ✗
+
+      ⇒ **股票用交易日**（美东 16:00 收盘线，周末无行情）✓
+      ⇒ **crypto 用自然日**（7×24，周末照常成交）✓
+      ⇒ 两者**同表不同日期**：`positions.csv` / `accounts.csv` 的 `date` 列
+        按 `account` 分别取 `trading_date()` / `crypto_date()` ✓
+
+    ⚠️ **不改 `trading_date()`** ✗ —— 它有 13 条测试锁死「永不为周末」✓
+      这里是**新增**函数，股票侧完全不受影响 ✓
+    ⚠️ 周末行**不参与因子关联**（`features.csv` 只有交易日）✓
+      只用于「持仓 / 对账」✓ 下游按 `account` 分流即可 ✓
+    """
+    if now_et is None:
+        now_et = dt.datetime.now(TZ_ET)
+    return now_et.date().isoformat()
+
+
 def _tag_date_basis(note, date):
     """在 `note` 标注日期口径（MT-47）—— 便于将来区分切换点前后的行 ✓。
 
@@ -705,8 +731,13 @@ def main():
         return
 
     date = trading_date()   # MT-47：只算一次，避免跨午夜 / 跨收盘线时前后不一致
-    print(f"[sync] FG_SYNC_MODE=live：动态同步 {date}"
-          f"（美东交易日口径，{MARKET_CLOSE_HOUR_ET}:00 ET 为收盘线）")
+    # 🔴 2026-12-11：**crypto 用自然日**（7×24，周末照常成交）✗
+    #   事故：12-05（周六）买入 0.015 BTC ⇒ 被归到 12-04 ⇒ **完全丢失** ✗
+    #   ⇒ `date` 只给**股票**用；crypto 用 `_cdate` ✓
+    _cdate = crypto_date()
+    print(f"[sync] FG_SYNC_MODE=live：动态同步"
+          f" 股票 {date}（美东交易日，{MARKET_CLOSE_HOUR_ET}:00 ET 收盘线）"
+          f" / crypto {_cdate}（美东自然日）")
     accounts, positions = load_existing()
     # 🔴 2026-11-20：**默认不覆盖**当日已存在的快照 ✗
     #    实测事故：北京 11-20 11:26 = 美东 11-19 22:26（已收盘）
@@ -714,11 +745,25 @@ def main():
     #      覆盖成「盘后清仓后的 2 个」✗
     #    ⇒ 历史时间轴错一天，且 `derive_trades` 靠相邻日差集反推 ⇒ 反推不出卖出 ✗
     #    ⇒ 默认拒绝；确实要覆盖时加 `--allow-overwrite` ✓
-    _has_today = bool(
-        (not accounts.empty and (accounts["date"] == date).any())
-        or (not positions.empty and (positions["date"] == date).any()))
-    if _has_today and not args.allow_overwrite:
-        print("[sync] ⛔ %s 的快照已存在 ⇒ **拒绝覆盖**（默认行为）" % date)
+    # ⚠️ 2026-12-11：**分账户判** ✗ —— crypto 看 `_cdate`、股票看 `date` ✓
+    #   否则周六跑时 `date=12-04` 已存在 ⇒ **连 crypto 也一起拒绝** ✗
+    #   而那天的 crypto 快照本来就该写（自然日）✗
+    def _has_day(_df, _d, _acc=None):
+        if _df.empty or "date" not in _df.columns:
+            return False
+        _m = (_df["date"].astype(str).str[:10] == _d)
+        if _acc is not None and "account" in _df.columns:
+            _m &= (_df["account"] == _acc)
+        return bool(_m.any())
+
+    _has_stock = (_has_day(accounts, date, "stock")
+                  or _has_day(positions, date, "stock"))
+    _has_crypto = (_has_day(accounts, _cdate, "crypto")
+                   or _has_day(positions, _cdate, "crypto"))
+    if (_has_stock or _has_crypto) and not args.allow_overwrite:
+        print("[sync] ⛔ 快照已存在 ⇒ **拒绝覆盖**（默认行为）"
+              "：股票 %s=%s / crypto %s=%s"
+              % (date, _has_stock, _cdate, _has_crypto))
         print("     原因：盘后补跑会用「更晚的持仓」覆盖「已收盘日」的快照 ✗")
         print("     确实要覆盖 ⇒ 加 `--allow-overwrite`")
         return 0
@@ -728,19 +773,38 @@ def main():
     #   ⇒ 只把**失败源**的旧行放回去，其余照常更新 ✓
     # ⚠️ 必须有 `account` 列才过滤 —— 测试 fixture 可能是最小表 ✗
     #   （实测 `test_allow_overwrite_flag_lets_it_through` 因此 KeyError ✗）
+    # ⚠️ 2026-12-11：crypto 的旧行按 **`_cdate`** 取（自然日），不是 `date` ✗
     if "account" in accounts.columns:
-        _old_crypto_a = accounts[(accounts["date"] == date)
+        _old_crypto_a = accounts[(accounts["date"] == _cdate)
                                  & (accounts["account"] == "crypto")].copy()
     else:
         _old_crypto_a = accounts.iloc[0:0].copy()
     if "account" in positions.columns:
-        _old_crypto_p = positions[(positions["date"] == date)
+        _old_crypto_p = positions[(positions["date"] == _cdate)
                                   & (positions["account"] == "crypto")].copy()
     else:
         _old_crypto_p = positions.iloc[0:0].copy()
-    # 当日覆盖写：同一交易日已有快照行时先剔除，避免重复追加导致下游重复计入
-    accounts = accounts[accounts["date"] != date].reset_index(drop=True)
-    positions = positions[positions["date"] != date].reset_index(drop=True)
+    # 当日覆盖写：**分账户剔除** ✓
+    #   · crypto ⇒ 剔除 `_cdate` 的 crypto 行
+    #   · stock  ⇒ 剔除 `date` 的 stock 行
+    #   ⚠️ 不能整日剔除 —— 周六的 `date`(周五) 有股票行、`_cdate`(周六) 没有，
+    #     整日剔除会把**周五的股票行**也删掉 ✗
+    if "account" in accounts.columns:
+        _keep_a = ~((accounts["date"].astype(str).str[:10] == _cdate)
+                    & (accounts["account"] == "crypto")) \
+                 & ~((accounts["date"].astype(str).str[:10] == date)
+                     & (accounts["account"] == "stock"))
+        accounts = accounts[_keep_a].reset_index(drop=True)
+    else:
+        accounts = accounts[accounts["date"] != date].reset_index(drop=True)
+    if "account" in positions.columns:
+        _keep_p = ~((positions["date"].astype(str).str[:10] == _cdate)
+                    & (positions["account"] == "crypto")) \
+                 & ~((positions["date"].astype(str).str[:10] == date)
+                     & (positions["account"] == "stock"))
+        positions = positions[_keep_p].reset_index(drop=True)
+    else:
+        positions = positions[positions["date"] != date].reset_index(drop=True)
     a_before = len(accounts)
     p_before = len(positions)
     # 🔴 2026-10-29：富途**先预检端口** ✗ —— OpenD 没开时绝不能进 SDK ✗
@@ -750,6 +814,7 @@ def main():
     if futu_ok:
         futu_health.guard(step="sync_positions")
         try:
+            # 股票 ⇒ **交易日**（美东 16:00 收盘线，周末无行情）✓
             accounts, positions = sync_futu(accounts, positions, date)
         finally:
             futu_health.done()
@@ -757,7 +822,8 @@ def main():
     else:
         futu_health.write_status(False, futu_why, "sync_positions")
         print("[sync] %s ⇒ 跳过富途，仅用 OKX（状态已记入简报）" % futu_why)
-    accounts, positions = sync_okx(accounts, positions, date)
+    # crypto ⇒ **自然日**（7×24，周末照常成交）✓
+    accounts, positions = sync_okx(accounts, positions, _cdate)
     new_a = len(accounts) - a_before
     new_p = len(positions) - p_before
 
