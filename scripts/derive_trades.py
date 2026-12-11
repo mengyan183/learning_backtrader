@@ -44,7 +44,19 @@ from fg_system import config                               # noqa: E402
 REQUIRED = ("date", "symbol", "qty")
 
 #: 数量容差 ✓（浮点与碎股 ✓）
+#: ⚠️ **绝对下限** —— 只挡纯浮点误差 ✓
 QTY_TOL = 1e-9
+
+#: 🔴 2026-12-11：**相对容差**（`|Δqty| / 前值` 小于此比例 ⇒ 视为**无交易**）✗
+#:   事故：`positions.csv` 的 BTC 行在 10-01 那天有浮点精度差 ⇒
+#:     反推出 `2026-10-01|BTC|buy **7.6e-05**`（约 3.6 美元的假交易）✗
+#:     ⇒ `QTY_TOL=1e-9` **只挡得住 1e-9** ⇒ 7.6e-05 远大于它 ✗
+#:   ⇒ 加相对容差：`7.6e-05 / 0.029976 = 0.25%` ⇒ 0.5% 阈值能挡住 ✓
+#:   ⚠️ **不能太大** —— 会掩盖真实的小额调仓 ✗
+#:     0.5% 意味着「持仓 1 个币，调仓 0.005 个以下不算」✓
+#:     对 crypto 现货（最小下单量通常远大于 0.5%）足够 ✓
+#:   ⚠️ 前值为 0 时（首次持有）⇒ 退回绝对容差 ✓
+QTY_REL_TOL = 0.005
 
 
 def _load(name):
@@ -94,7 +106,13 @@ def _derive_one(d):
         delta = cur - prev
         for sym in syms:
             dv = float(delta.get(sym, 0.0))
-            if abs(dv) <= QTY_TOL:
+            # 🔴 2026-12-11：**绝对 + 相对双容差** ✗
+            #   只判绝对 ⇒ `7.6e-05` 的浮点噪音会被当成真交易 ✗
+            #   ⇒ 相对前值 0.5% 以内视为「无变化」✓
+            #   ⚠️ 前值为 0（首次持有）⇒ 退回绝对容差 ✓
+            _base_qty = abs(float(prev.get(sym, 0.0)))
+            _tol = max(QTY_TOL, QTY_REL_TOL * _base_qty)
+            if abs(dv) <= _tol:
                 continue
             rows.append({
                 "date": dt,
