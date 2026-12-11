@@ -1,9 +1,0 @@
-{
-  "id": "t-20261207-155702-run_script",
-  "action": "run_script",
-  "params": {
-    "script": "probe_1204_snapshot.py"
-  },
-  "status": "pending",
-  "created_at": "2026-12-07T15:57:02"
-}
