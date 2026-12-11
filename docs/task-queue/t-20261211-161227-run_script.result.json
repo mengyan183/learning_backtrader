@@ -1,0 +1,16 @@
+{
+  "id": "t-20261211-161227-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "rollback_trade_log.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"rollback_trade_log.py\", \"args\": [\"--apply\"], \"stdout\": \"============================================================\\n### 回滚 `trade_log.csv` 的 12-03 sell（APPLY）\\n  文件 trade_log.csv（32 行）\\n\\n### ① 当前 12-03 sell 行\\n  行 31：`2026-12-03,BTC-USDT,sell,0.029976,52939.85,okx_fills_agg`\\n  当前 qty = **0.029976**\\n\\n### ② 校验\\n  ✓ 确认是错值 `0.029976` ⇒ 将回滚为 **0.059952**\\n\\n### ③ 备份核对\\n  最新备份：trade_log.csv.bak-20261211-155724\\n  备份里的 qty = **0.059952**\\n  ✓ 与正确值一致 ⇒ 可放心回滚 ✓\\n\\n### ④ 回滚\\n  改前：`2026-12-03,BTC-USDT,sell,0.029976,52939.85,okx_fills_agg`\\n  改后：`2026-12-03,BTC-USDT,sell,0.059952,53617.91,okx_fills_agg`\\n\\n  备份当前状态 ⇒ trade_log.csv.pre-rollback-20261211-161329\\n  ✅ 已回滚（32 行）\\n\\n### ⑤ 验证\\n     `2026-12-03,BTC-USDT,sell,0.059952,53617.91,okx_fills_agg`\\n\\n✅ **回滚成功** ✓\\n\\n  如需再撤：cp trade_log.csv.pre-rollback-20261211-161329 trade_log.csv\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-11T16:13:29",
+  "finished_at": "2026-12-11T16:13:29",
+  "duration_s": 0.09
+}
