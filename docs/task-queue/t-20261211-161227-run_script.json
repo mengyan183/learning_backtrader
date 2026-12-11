@@ -1,0 +1,12 @@
+{
+  "id": "t-20261211-161227-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "rollback_trade_log.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "pending",
+  "created_at": "2026-12-11T16:12:27"
+}
