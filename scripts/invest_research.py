@@ -403,10 +403,31 @@ def build_snapshot():
     import pandas as pd
     snap = {}
 
-    # 持仓（最新日期）
+    # 持仓（**分账户各取最新日期**）
+    # 🔴 2026-12-11：**不能再用单一 `latest`** ✗✗✗
+    #   背景：`sync_positions` 改成「股票=美东交易日 / crypto=美东自然日」✓
+    #   事故（若不改这里）：
+    #     · 周六跑 ⇒ crypto 有 12-12 行、stock 只有 12-11 行
+    #     · `latest = 12-12` ⇒ `pos_latest` **只有 crypto** ⇒ **股票整个消失** ✗
+    #     · 简报会显示「持仓只有 BTC」⇒ 净值/敞口/风控全错 ✗
+    #   ⇒ 股票取 stock 的 max、crypto 取 crypto 的 max，**各自独立** ✓
+    #   ⚠️ `snap["date"]` 保持「**股票**快照日」语义 ✓
+    #     （14 处引用它做标题/健康检查/前日对比 ⇒ 语义不变最安全）
+    #   ⚠️ crypto 的日期单独放 `snap["crypto_date"]` ✓
     pos = pd.read_csv(DATA / "positions.csv", parse_dates=["date"])
-    latest = pos["date"].max()
-    pos_latest = pos[pos["date"] == latest]
+    _pos_all_latest = pos["date"].max()
+    _by_acc = {}
+    if "account" in pos.columns:
+        for _acc in ("stock", "crypto"):
+            _sub = pos[pos["account"] == _acc]
+            _by_acc[_acc] = _sub["date"].max() if len(_sub) else None
+    _stock_latest = _by_acc.get("stock") or _pos_all_latest
+    _crypto_latest = _by_acc.get("crypto") or _stock_latest
+    _latest_set = {d for d in (_stock_latest, _crypto_latest) if d is not None}
+    pos_latest = (pos[pos["date"].isin(_latest_set)]
+                  if "account" in pos.columns
+                  else pos[pos["date"] == _pos_all_latest])
+    latest = _stock_latest               # `snap["date"]` 用**股票**的 ✓
     # 🔴 2026-12-09：**`UNATTR` 在这里就分离出去** ✗✗
     #   事故（12-08 那份）：`UNATTR` 混进 `snap["positions"]` ⇒
     #     · 「持仓」段列出一行 `▪️ UNATTR 未归因市值 · 成本 0.0 · 浮盈亏 无行情` ✗
@@ -523,7 +544,18 @@ def build_snapshot():
 
     # 账户净值（最新）
     acc = pd.read_csv(DATA / "accounts.csv", parse_dates=["date"])
-    acc_latest = acc[acc["date"] == acc["date"].max()]
+    # 🔴 2026-12-11：**`accounts` 也分账户取最新** ✗✗
+    #   同 `positions` 的问题：周六时 crypto 有 12-12 行、stock 只有 12-11 行
+    #   ⇒ 若取全局 `max()` ⇒ `acc_latest` **只有 crypto** ⇒ **股票净值丢失** ✗
+    #   ⇒ 简报的「账户净值 stock」会缺 ⇒ 净值/敞口/压力测试全错 ✗
+    _acc_latest_set = set()
+    if "account" in acc.columns:
+        for _acc in ("stock", "crypto"):
+            _sub = acc[acc["account"] == _acc]
+            if len(_sub):
+                _acc_latest_set.add(_sub["date"].max())
+    acc_latest = (acc[acc["date"].isin(_acc_latest_set)]
+                  if _acc_latest_set else acc[acc["date"] == acc["date"].max()])
     snap["accounts"] = {r["account"]: float(r["net_value"]) for _, r in acc_latest.iterrows()}
     # 🔴 2026-10-31：**现金明细** ✗ —— 简报里「加密净值 2,742 vs BTC 市值 2,318，
     # 差 425」一直没人能解释（是闲置 USDT？还是借币利息？✗）
