@@ -1,0 +1,12 @@
+{
+  "id": "t-20261211-163839-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "backfill_btc_snapshots.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "pending",
+  "created_at": "2026-12-11T16:38:39"
+}
