@@ -1,0 +1,13 @@
+{
+  "id": "t-20261211-172229-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_ctime.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"probe_ctime.py\", \"args\": [], \"stdout\": \"============================================================\\n### ① `orders-history` 的**原始字段**（SPOT，最近 100 条）\\n  code=0 | **1 条**\\n  字段清单：accFillSz, algoClOrdId, algoId, attachAlgoClOrdId, attachAlgoOrds, avgPx, cTime, cancelSource, cancelSourceReason, category, ccy, clOrdId, fee, feeCcy, fillPx, fillSz, fillTime, instId, instType, isTpLimit, lever, linkedAlgoOrd, ordId, ordType, outcome, pnl, posSide, px, pxType, pxUsd, pxVol, quickMgnType, rebate, rebateCcy, reduceOnly, side, slOrdPx, slTriggerPx, slTriggerPxType, slippage, source, state, stpId, stpMode, sz, tag, tdMode, tgtCcy, tpOrdPx, tpTriggerPx, tpTriggerPxType, tradeId, tradeQuoteCcy, uTime\\n\\n  ---- ordId=4153805706396790785 ----\\n     cTime        1796295456797\\n     uTime        1796425754261\\n     fillTime     1796425754260\\n     tradeId      1098263930\\n     side         buy\\n     sz           0.015\\n     accFillSz    0.015\\n     avgPx        42000\\n     px           42000\\n     state        filled\\n     instId       BTC-USDT\\n     ⇒ cTime 按**毫秒**：2026-12-03 18:57:36\\n  ❌ ValueError: year 58892 is out of range\\n\\n============================================================\\n### ② `fills-history` 里 `42000` 那笔的 `ts`\\n  共 **1 条** `@42000`\\n  ❌ ValueError: year 58896 is out of range\\n\\n============================================================\\n### ③ 判断\\n  · 若 `cTime` 按毫秒转换后 = **12-05** ⇒ 我之前的 `_d8` 有 bug ✗\\n  · 若 `cTime` 按毫秒转换后 = **12-03 18:57** ⇒ OKX 的 `cTime` 就是那样 ✗\\n     ⇒ 那 `42000` 的价与 12-03 不符 ⇒ 可能是**订单挂了两天**（12-03 下单、12-05 成交）✓\\n     ⇒ 而 `fills-history` 的 `ts` 是**成交时刻**（12-05）✓\\n  ⇒ **正确做法**：用 `fills-history` 的 `ts`，不用 `orders-history` 的 `cTime` ✓\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-11T17:23:21",
+  "finished_at": "2026-12-11T17:23:24",
+  "duration_s": 3.08
+}
