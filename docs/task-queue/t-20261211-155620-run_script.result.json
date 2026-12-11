@@ -1,0 +1,16 @@
+{
+  "id": "t-20261211-155620-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "fix_trade_log_1203.py",
+    "args": [
+      "--apply"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"fix_trade_log_1203.py\", \"args\": [\"--apply\"], \"stdout\": \"============================================================\\n### 修 `trade_log.csv` 的 12-03 sell（APPLY）\\n  文件 trade_log.csv（32 行）\\n\\n### ① 匹配到 **1 行**\\n  行 31：`2026-12-03,BTC-USDT,sell,0.059952,53617.91,okx_fills_agg`\\n  当前 qty = **0.059952**\\n\\n### ② 校验旧值\\n  ✓ qty 与预期一致（`0.059952`）\\n  ⇒ 将改为 **0.029976**（OKX 真相：sell 合计）\\n  ⇒ 价格 `53617.91` ⇒ **52939.8**（按 OKX 真相重算加权均价）\\n\\n### ③ 改后\\n  改前：`2026-12-03,BTC-USDT,sell,0.059952,53617.91,okx_fills_agg`\\n  改后：`2026-12-03,BTC-USDT,sell,0.029976,52939.85,okx_fills_agg`\\n\\n  备份 ⇒ trade_log.csv.bak-20261211-155724\\n  ✅ 已写回（32 行）\\n\\n### ④ 验证\\n     `2026-12-03,BTC-USDT,sell,0.029976,52939.85,okx_fills_agg`\\n\\n✅ **修正成功** ✓\\n\\n  回滚：cp trade_log.csv.bak-20261211-155724 trade_log.csv\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-11T15:57:24",
+  "finished_at": "2026-12-11T15:57:24",
+  "duration_s": 0.05
+}
