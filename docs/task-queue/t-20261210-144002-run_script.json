@@ -1,9 +1,0 @@
-{
-  "id": "t-20261210-144002-run_script",
-  "action": "run_script",
-  "params": {
-    "script": "verify_btc_now.py"
-  },
-  "status": "pending",
-  "created_at": "2026-12-10T14:40:02"
-}
