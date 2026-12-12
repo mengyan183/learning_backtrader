@@ -1,0 +1,9 @@
+{
+  "id": "t-20261212-142344-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_okx_candles.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-12T14:23:44"
+}
