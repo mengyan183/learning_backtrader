@@ -523,7 +523,25 @@ def sync_okx(accounts, positions, date):
         if qty_raw == 0:
             continue
         cost = _f(pos.get("avgPx", 0))
-        price = _f(pos.get("markPx", 0))
+        # 🔴 2026-12-12：**`price` 用「最新成交价 `last`」，不是 `markPx`** ✗✗✗
+        #   `markPx` 是**标记价**（交易所自算的公允价，用于强平/保证金）
+        #     ⇒ 与「现价」不是一回事 ✗ 通常只差零点几，但**语义不同** ✗
+        #   `last` 是**最新成交价** ⇒ 这才是简报里「现价」该显示的 ✓
+        #   ⇒ fallback 链：`last` → `markPx` → `0` ✓
+        #     （`markPx` 一定有；`last` 在极端情况下可能缺失 ✓）
+        #   ⚠️ 现货分支（`_details`）用的是 `eqUsd / qty`（**成交价**）✓
+        #     两个分支的语义现在**一致**了 ✓
+        _last = _f(pos.get("last"), None)
+        _mark = _f(pos.get("markPx"), None)
+        if _last and _last > 0:
+            price, _px_src = _last, "last"
+        elif _mark and _mark > 0:
+            price, _px_src = _mark, "markPx"
+        else:
+            price, _px_src = 0.0, "**缺失**"
+        if _px_src != "last":
+            print("[okx] ⚠️ %s 无 `last` ⇒ 价格退回 %s=%g"
+                  % (inst, _px_src, price))
         # MT-53：SWAP 的 pos 单位是「张」，ctVal 是每张对应币数（BTC-USDT-SWAP=0.01）
         # ⇒ qty 列必须写币数（= 张数 × ctVal），否则 notional 差 ctVal 倍。
         ct_val = _f(pos.get("ctVal", 0))
