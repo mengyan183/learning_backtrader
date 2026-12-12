@@ -710,8 +710,135 @@ def build_snapshot():
     #                -1072.79 / 6949.19 = -15.4%（新）✗
     #    `day_pnl` 是净值差分 ⇒ 期初 = 期末 - day_pnl ✓（同源，不会对不上）
     # ⚠️ 分子按 **stock 账户**过滤（`_stock_day_pnl`）✗ —— 不许跨账户取尾行
+    # 🔴 2026-12-12：**FIFO 口径的 crypto 总盈亏** ✗
+    #   `positions.csv` 的 `cost` 是 OKX `accAvgPx`（当前持仓加权）
+    #     ⇒ 混入了后来的买入 ⇒ 浮亏**严重低估** ✗
+    #   ⇒ 另算一条 FIFO 口径（已实现 + 未实现），**不改 `cost`** ✓
+    try:
+        snap["crypto_fifo"] = _crypto_fifo(
+            [r for r in rows if str(r.get("account")) == "crypto"])
+    except Exception as _e:                               # noqa: BLE001
+        snap["crypto_fifo"] = {}
+        snap["_crypto_fifo_err"] = "%s: %s" % (type(_e).__name__, str(_e)[:80])
     snap["kill_switch"] = _kill_switch(acc_latest, acc, stock_net)
     return snap
+
+
+#: 现货对后缀 ⇒ 归一化到币种（与 `merge_trades._base_symbol` 一致 ✓）
+_QUOTE_SUFFIXES = ("-USDT", "-USDC", "-USD")
+
+
+def _base_ccy(sym):
+    """`BTC-USDT` ⇒ `BTC` ✓；`YINN` 原样 ✓。"""
+    s = str(sym or "").upper()
+    for _suf in _QUOTE_SUFFIXES:
+        if s.endswith(_suf) and len(s) > len(_suf):
+            return s[:-len(_suf)]
+    return s
+
+
+def _crypto_fifo(pos_rows):
+    """算 crypto 的 **FIFO 已实现 + 未实现 + 总盈亏** ✓。
+
+    🔴 2026-12-12 用户要求：简报要显示「BTC 总盈亏（FIFO 口径）」✗
+      背景：`positions.csv` 的 `cost` 是 **OKX `accAvgPx`**
+        ⇒ 那是「当前全部持仓」的加权成本，**混入了后来的买入** ✗
+        ⇒ 用它算浮亏会**严重低估**（12-12 实测 `-1.71%`，而 FIFO 是 `-10.65%`）✗
+      ⇒ 所以**不改 `cost`**（OKX 口径有用 ✓），而是**另算一条 FIFO 口径** ✓
+
+    算法（FIFO，逐笔匹配）：
+      · 按日期升序遍历 `trade_log.csv` 里该币的记录
+      · `buy`  ⇒ 压入队列 `[[qty, price], ...]`
+      · `sell` ⇒ 从队列**头部**扣减 ⇒ 累计 `(sell_px − buy_px) × matched`
+      · 剩余队列 ⇒ **未实现** = `(现价 − 剩余均价) × 快照数量`
+      · **总盈亏** = 已实现 + 未实现
+
+    ⚠️ **不含手续费** ✗ —— `trade_log.csv` 没有 `fee` 列 ✓
+      （`fills-history` 有，但那是在线查询 ⇒ 离线脚本拿不到 ✓）
+      ⇒ 显示时**必须标注**「不含手续费」✓
+
+    ⚠️ 卖超（流水比快照少）⇒ **不计**（不猜）✗
+    ⚠️ 只处理传入的 `pos_rows`（调用方过滤 `account=="crypto"`）✓
+
+    :returns: `{ccy: {realized, unrealized, total, qty, avg_cost, px}}`
+              算不出来时返回 `{}` ✓
+    """
+    # 🔴 2026-12-12：**必须在本函数内 import pandas** ✗✗✗
+    #   本模块的**风格是「每个函数内 `import pandas as pd`」**（403/2727/
+    #     3167/3233/3689/3719 行都是这样）✗ —— **没有模块级 `import pandas`** ✗
+    #   ⇒ 我第一版直接写 `pd.read_csv(...)` ⇒ `NameError` ✗
+    #   ⇒ 而它被下面的 `except Exception: return {}` **静默吞掉** ✗
+    #     ⇒ 表现是「函数返回空 dict」⇒ 简报少一行 ⇒ **完全看不出错** ✗
+    #   ⚠️ 教训：`except Exception` 包住**首次使用**的依赖 ⇒ 报错被吞 ✗
+    #     应当**先 import 再 try**（import 失败就该炸）✓
+    import pandas as pd
+    if not pos_rows:
+        return {}
+    _tl = DATA / "trade_log.csv"
+    if not _tl.is_file():
+        return {}
+    try:
+        _t = pd.read_csv(_tl, dtype={"symbol": str})
+    except Exception:                                     # noqa: BLE001
+        return {}
+    if "date" not in _t.columns or "symbol" not in _t.columns:
+        return {}
+    _t["date"] = _t["date"].astype(str).str[:10]
+    _t["_ccy"] = _t["symbol"].map(_base_ccy)
+    for _c in ("quantity", "price"):
+        if _c in _t.columns:
+            _t[_c] = pd.to_numeric(_t[_c], errors="coerce")
+    _t = _t.dropna(subset=["quantity", "price"])
+    _t = _t[_t["quantity"] > 0]
+    if "action" not in _t.columns:
+        return {}
+    _t["action"] = _t["action"].astype(str).str.lower()
+
+    out = {}
+    for _r in pos_rows:
+        _ccy = _base_ccy(str(_r.get("symbol") or ""))
+        _px, _qty_now = _r.get("last_close"), _r.get("qty")
+        if not _ccy or _px is None or _qty_now is None:
+            continue
+        try:
+            _px, _qty_now = float(_px), float(_qty_now)
+        except (TypeError, ValueError):
+            continue
+        if _qty_now <= 0:
+            continue
+        _rows = _t[_t["_ccy"] == _ccy].sort_values("date", kind="stable")
+        if not len(_rows):
+            continue
+        _q, _realized = [], 0.0
+        for _, _x in _rows.iterrows():
+            _qty, _p = float(_x["quantity"]), float(_x["price"])
+            if _x["action"] == "buy":
+                _q.append([_qty, _p])
+                continue
+            _left = _qty
+            while _left > 1e-12 and _q:
+                _lot = _q[0]
+                _take = min(_left, _lot[0])
+                _realized += (_p - _lot[1]) * _take
+                _lot[0] -= _take
+                _left -= _take
+                if _lot[0] <= 1e-12:
+                    _q.pop(0)
+        _rest_q = sum(x[0] for x in _q)
+        if _rest_q > 1e-12:
+            _avg = sum(x[0] * x[1] for x in _q) / _rest_q
+            _unreal = (_px - _avg) * _qty_now
+        else:
+            _avg, _unreal = None, None
+        out[_ccy] = {
+            "realized": _realized,
+            "unrealized": _unreal,
+            "total": (_realized + _unreal) if _unreal is not None else None,
+            "qty": _qty_now,
+            "avg_cost": _avg,
+            "px": _px,
+        }
+    return out
 
 
 def _kill_switch(acc_latest, acc, stock_net, thresh=0.02):
@@ -860,6 +987,28 @@ def snapshot_text(snap):
             except (TypeError, ValueError, ZeroDivisionError):
                 _chg = ""
         lines.append(f"  {r['symbol']} {r['name']} qty={r['qty']} 成本={r['cost']} 现价={r['last_close']} {pnl}{_chg} 市值={r['mv']}")
+    # 🔴 2026-12-12：**FIFO 口径的 crypto 总盈亏** ✗
+    #   为什么单独一行：`成本=` 用的是 OKX `accAvgPx`（当前持仓加权）
+    #     ⇒ 混入了后来的买入 ⇒ 浮亏**严重低估** ✗
+    #     （12-12 实测：`accAvgPx` 口径 -1.71%，FIFO 口径 -10.65%）✗
+    #   ⇒ 单列一行 FIFO 口径（已实现 + 未实现），**不改 `成本=`** ✓
+    #   ⚠️ **不含手续费** —— `trade_log.csv` 没有 `fee` 列 ✓
+    #     必须在文案里写明，否则用户会拿它和 OKX 界面的「已实现盈亏」比 ✗
+    _fifo = snap.get("crypto_fifo") or {}
+    for _ccy, _v in sorted(_fifo.items()):
+        _rz, _uz, _tt = _v.get("realized"), _v.get("unrealized"), _v.get("total")
+        if _tt is None:
+            lines.append(
+                "· %s 总盈亏（FIFO 口径，**不含手续费**）："
+                "已实现 %+.2f ｜ 未实现 **算不出**（流水不足）"
+                % (_ccy, _rz or 0.0))
+            continue
+        _avg = _v.get("avg_cost")
+        _avg_txt = ("（FIFO 均价 %.2f）" % _avg) if _avg else ""
+        lines.append(
+            "· %s 总盈亏（FIFO 口径，**不含手续费**）%s："
+            "已实现 **%+.2f** + 未实现 **%+.2f** = **%+.2f**"
+            % (_ccy, _avg_txt, _rz, _uz, _tt))
     lines.append(f"账户净值: {snap.get('accounts')}")
     # 🔴 2026-10-31：把**仓位口径**显式给出 ✗ —— 原来只给净值 dict ⇒
     # AI 自己挑分母 ✗ ⇒ 两份简报一个算 103.7%（股票净值做分母）、

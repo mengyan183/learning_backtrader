@@ -64,8 +64,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true", help="真写回")
     ap.add_argument("--dry-run", action="store_true", help="只看不改")
+    # 🔴 2026-12-12：**`--revert` 回滚到 `accAvgPx`** ✗
+    #   为什么：我后来用 `_crypto_fifo`（完整 FIFO）算出剩余均价
+    #     = **47508.79** ⇒ 而 `accAvgPx = 47495.26` ⇒ **只差 13.53（0.03%）** ✓
+    #   我改的 **52245.90 是错的** ✗ —— 因为漏了 12-03 买入
+    #     `0.045 @ 53000` 中**剩余的部分**（0.015048 个）✗
+    #   ⇒ 用户裁定：**回滚到 47495.26** ✓
+    ap.add_argument("--revert", action="store_true",
+                    help="回滚到 accAvgPx 47495.26（撤销 FIFO 改动）")
     args = ap.parse_args()
     args.apply = args.apply and not args.dry_run
+    # `--revert` ⇒ 用回 `accAvgPx`（覆盖模块常量，**局部生效**）✓
+    _cost, _px = NEW_COST, NEW_PX
+    if args.revert:
+        _cost, _px = 47495.2562, 47495.2562
 
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -81,7 +93,7 @@ def main():
 
     print("=" * 60)
     print("### 改 12-05~08 的 BTC 成本 ⇒ %g（%s）"
-          % (NEW_COST, "APPLY" if args.apply else "dry-run"))
+          % (_cost, "APPLY" if args.apply else "dry-run"))
     print("  文件 %d 行" % len(d))
 
     # ---------- ① 定位 ----------
@@ -96,13 +108,13 @@ def main():
     for _, r in hits.iterrows():
         print("     %-12s %-6s qty=%-12g cost=**%.2f** ⇒ **%.2f**"
               % (r["date"], r["symbol"], float(r["qty"]),
-                 float(r["cost"]), NEW_COST))
+                 float(r["cost"]), _cost))
 
     # ---------- ② 改 ----------
     print("\n### ② 改动")
-    print("  cost：**%.2f** ⇒ **%.2f**" % (float(hits["cost"].iloc[0]), NEW_COST))
+    print("  cost：**%.2f** ⇒ **%.2f**" % (float(hits["cost"].iloc[0]), _cost))
     print("  price：**%.2f** ⇒ **%.2f**（用最新已知价，让浮亏合理）"
-          % (float(hits["price"].iloc[0]), NEW_PX))
+          % (float(hits["price"].iloc[0]), _px))
     print("  ⚠️ 12-03/04 **不动**（它们已是 62500）✓")
 
     if not args.apply:
@@ -114,12 +126,12 @@ def main():
     shutil.copy2(POS, bak)
     print("\n  备份 ⇒ %s" % bak.name)
 
-    d.loc[_m, "cost"] = NEW_COST
-    d.loc[_m, "price"] = NEW_PX
+    d.loc[_m, "cost"] = _cost
+    d.loc[_m, "price"] = _px
     # market_value 与 price 一致 ⇒ 一起改（否则 mv ≠ qty×px ✗）
     if "market_value" in d.columns:
         d.loc[_m, "market_value"] = (d.loc[_m, "qty"].astype(float)
-                                     * NEW_PX).round(2)
+                                     * _px).round(2)
     d.to_csv(POS, index=False, encoding="utf-8")
     print("  ✅ 已写回：%d 行" % len(d))
 
@@ -131,12 +143,12 @@ def main():
              & (chk["account"] == "crypto")
              & (chk["symbol"].astype(str).str.upper().str.startswith("BTC"))]
     for _, r in _c.iterrows():
-        _pnl = (float(r["price"]) - NEW_COST) * float(r["qty"])
+        _pnl = (float(r["price"]) - _cost) * float(r["qty"])
         print("     %-12s cost=**%.2f** price=%.2f qty=%g ⇒ 浮亏 **%+.2f（%+.2f%%）**"
               % (r["date"], float(r["cost"]), float(r["price"]),
-                 float(r["qty"]), _pnl, (float(r["price"]) / NEW_COST - 1) * 100))
-    _ok = all(abs(float(x) - NEW_COST) < 1e-4 for x in _c["cost"])
-    print("\n%s" % ("✅ **成本已改为 FIFO %g** ✓" % NEW_COST if _ok
+                 float(r["qty"]), _pnl, (float(r["price"]) / _cost - 1) * 100))
+    _ok = all(abs(float(x) - _cost) < 1e-4 for x in _c["cost"])
+    print("\n%s" % ("✅ **成本已改为 FIFO %g** ✓" % _cost if _ok
                    else "❌ 验证失败 ✗"))
     print("\n  回滚：cp %s positions.csv" % bak.name)
     return 0 if _ok else 1
