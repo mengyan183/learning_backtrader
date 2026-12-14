@@ -3748,6 +3748,42 @@ _FACTOR_SOURCE = {
 }
 
 
+def _putcall_ratio(main_date):
+    """读 `putcall_daily_latest.csv` 的 `total_ratio`（**不晚于 `main_date`**）✓。
+
+    🔴 2026-12-14：简报的 `PUT-CALL 38.0` 是**分位数**，不是原始比值 ✗
+      ⇒ 读者看不出「分位在放大噪音」✗
+      ⇒ 附上原始 `total_ratio` 让两者对照 ✓
+
+    ⚠️ 必须过滤 `<= main_date` ✗ —— 源文件可能比主数据日**更新**
+      （`_factor_source_dates` 的 docstring 里记过同样的坑 ✓）
+    """
+    try:
+        import os
+
+        import pandas as pd
+
+        from fg_system import config
+        _p = os.path.join(config.ROOT, "Data", "raw",
+                          "putcall_daily_latest.csv")
+        if not os.path.isfile(_p):
+            return None
+        d = pd.read_csv(_p)
+        if "date" not in d.columns or "total_ratio" not in d.columns:
+            return None
+        d["date"] = d["date"].astype(str).str[:10]
+        _m = str(main_date)[:10]
+        d = d[d["date"] <= _m]
+        if not len(d):
+            return None
+        d = d.sort_values("date")
+        _v = d.iloc[-1]["total_ratio"]
+        _f = float(_v)
+        return _f if _f == _f else None       # NaN 检查 ✓
+    except Exception:                         # noqa: BLE001
+        return None
+
+
 def _factor_source_dates(main_date):
     """各因子**源文件**中「**不晚于 `main_date`** 的最后日期」⇒ `{factor: 'YYYY-MM-DD'}` ✓
 
@@ -3862,9 +3898,25 @@ def _factor_breakdown():
                     toks.append("%s %.1f(T-%d)%s"
                                 % (labels[k], prev, lag, _tag))
                 continue
-            toks.append("%s %.1f %s%s%s"
+            # 🔴 2026-12-14 用户要求：**PUT-CALL 附带原始 `total_ratio`** ✗
+            #   动机：`putcall` 是**分位数**（0-100），而 `total_ratio`
+            #     的**历史分布很窄**（约 0.75~1.05）✗
+            #     ⇒ 比值微小变化 ⇒ 分位剧烈跳动 ✗
+            #     实测（12-14 探针）：
+            #       12-09  ratio 0.99 ⇒ 分位 **15.34**
+            #       12-10  ratio 0.83 ⇒ 分位 **71.83**
+            #       12-11  ratio 0.91 ⇒ 分位 **37.96**
+            #     ⇒ 一天内从 15 跳到 72 再跳到 38 ✗
+            #   用户裁定：**分位算法不动**（标准做法 ✓）
+            #     但简报要**附带原始比值** ⇒ 读者能看出「分位在放大噪音」✓
+            _extra = ""
+            if k == "putcall":
+                _r = _putcall_ratio(_main_date)
+                if _r is not None:
+                    _extra = "（ratio %.2f）" % _r
+            toks.append("%s %.1f %s%s%s%s"
                         % (labels[k], s["score"], s["zone_name"],
-                           _lt, _tag))
+                           _lt, _tag, _extra))
         # 有因子滞后时，在首行补一句说明（避免读者不知道〔MM-DD〕是什么意思）
         _lagged = [(labels[k], _src_dates[k]) for k in summary
                    if _src_dates.get(k) and _src_dates[k] != _main_date]
