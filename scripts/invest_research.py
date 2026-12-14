@@ -2229,6 +2229,39 @@ def build_snapshot_lines(snap):
         _rt_ref = r.get("rt_ref")
         _rt_note = ("\n  ↳ 实时参考 %s（**不参与计算**）" % _rt_ref) if _rt_ref else ""
         out.append(f"{flag} {r['symbol']} {r['name']} · 成本 {r['cost']} · 现价 {r['last_close'] or '—'}{_psrc_tag} · 浮盈亏 {pnl}{_note}{_rt_note}")
+    # 🔴 2026-12-14：**FIFO 总盈亏必须也进正文** ✗✗✗
+    #   事故：`fix_1211bj` 我只在 `snapshot_text`（**喂 LLM 的**）里加了 FIFO 行 ✗
+    #     而正文走的是**本函数** `build_snapshot_lines` ✗
+    #     ⇒ 12-14 的简报**看不到 FIFO 行** ✗（用户报的）
+    #   ⚠️ 这**正是** 2026-10-31 用户裁定过的事（见下面 2234 行的注释）：
+    #     「原来只在 `snapshot_text` 里给，正文看不到」✗
+    #     ⇒ **同一个坑，我踩了第二次** ✗
+    #   ⇒ 教训：`invest_research.py` 有**两个**渲染函数
+    #     · `snapshot_text(snap)`（959 行）⇒ **只喂 AI**
+    #     · **`build_snapshot_lines(snap)`（本函数）⇒ 飞书正文** ✓
+    #     ⇒ 任何「要显示给用户」的改动**必须改本函数** ✗
+    #   ⚠️ **不含手续费** —— `trade_log.csv` 没有 `fee` 列 ✓
+    #     必须在文案里写明，否则会拿去和 OKX 界面的「已实现盈亏」比 ✗
+    _fifo = snap.get("crypto_fifo") or {}
+    for _ccy, _v in sorted(_fifo.items()):
+        _rz, _uz, _tt = (_v.get("realized"), _v.get("unrealized"),
+                         _v.get("total"))
+        _avg = _v.get("avg_cost")
+        _avg_txt = ("（FIFO 均价 %.2f）" % _avg) if _avg else ""
+        if _tt is None:
+            out.append(
+                "· %s 总盈亏（FIFO 口径，**不含手续费**）："
+                "已实现 %+.2f ｜ 未实现 **算不出**（流水不足）"
+                % (_ccy, _rz or 0.0))
+            continue
+        out.append(
+            "· %s 总盈亏（FIFO 口径，**不含手续费**）%s："
+            "已实现 **%+.2f** + 未实现 **%+.2f** = **%+.2f**"
+            % (_ccy, _avg_txt, _rz, _uz, _tt))
+        _nopx = _v.get("no_px_dates") or []
+        if _nopx:
+            out.append("  ↳ 其中 %s 的记录**无成交价** ⇒ 只扣数量、不计盈亏"
+                       % "、".join(_nopx))
     out.append(f"账户净值: " + " / ".join(f"{k} {v}" for k, v in (snap.get('accounts') or {}).items()))
     # 🔴 2026-10-31 用户裁定：**账户明细进简报正文** ✓ ——
     # 原来只在 `snapshot_text`（喂 LLM 的）里给，正文看不到 ✗
