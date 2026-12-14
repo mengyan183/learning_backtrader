@@ -61,11 +61,33 @@ def test_refuses_to_overwrite_existing_snapshot(monkeypatch):
     import pandas as pd
 
     date = "2026-11-19"
-    a = pd.DataFrame([{"date": date, "account": "futu", "net_value": 1.0}])
-    p = pd.DataFrame([{"date": date, "symbol": "YINN", "quantity": 1}])
+    # 🔴 2026-12-14：**`account` 必须是 `"stock"`** ✗
+    #   原来写的是 `"futu"` ✗ —— 那是**数据源名**，不是**账户名** ✗
+    #   旧代码 `_has_today = (accounts["date"] == date).any()` **不看 account** ✓
+    #     所以 `"futu"` 也能命中 ✓
+    #   但 2026-12-11 改成**分账户判**（`_has_day(..., "stock")`）后 ✗
+    #     ⇒ `"futu"` 匹配不上 `"stock"` ⇒ `_has_stock=False` ✗
+    #     ⇒ 本测试走不到「拒绝覆盖」分支 ⇒ 断言失败 ✗
+    #   ⚠️ **生产数据里 `account` 就是 `"stock"`**（`sync_futu` 写的）✓
+    #     ⇒ 是 fixture 过时，不是代码错 ✓
+    # ⚠️ **必须两个账户都有当日行** ✗ —— 2026-12-14 改成「分账户判断」后：
+    #   只有 stock 存在 ⇒ 只跳过 stock、**crypto 照常写** ✗
+    #   而本测试的 `write_snapshot` 被 mock 成抛异常 ⇒ 会炸 ✗
+    #   ⇒ 两个账户都「已存在」⇒ 才走「整体 return 0」分支 ✓
+    a = pd.DataFrame([
+        {"date": date, "account": "stock", "net_value": 1.0},
+        {"date": date, "account": "crypto", "net_value": 2.0},
+    ])
+    p = pd.DataFrame([
+        {"date": date, "symbol": "YINN", "quantity": 1, "account": "stock"},
+        {"date": date, "symbol": "BTC", "quantity": 0.01,
+         "account": "crypto"},
+    ])
 
     monkeypatch.setattr(sp, "load_existing", lambda: (a.copy(), p.copy()))
     monkeypatch.setattr(sp, "trading_date", lambda: date)
+    # crypto 侧也「已存在」⇒ 两个账户都跳过 ⇒ 才整体 return 0 ✓
+    monkeypatch.setattr(sp, "crypto_date", lambda: date)
     monkeypatch.setattr(sp, "write_snapshot",
                         lambda *x: (_ for _ in ()).throw(
                             AssertionError("不该写盘 ✗")))

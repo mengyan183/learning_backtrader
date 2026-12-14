@@ -788,11 +788,38 @@ def _crypto_fifo(pos_rows):
     for _c in ("quantity", "price"):
         if _c in _t.columns:
             _t[_c] = pd.to_numeric(_t[_c], errors="coerce")
-    _t = _t.dropna(subset=["quantity", "price"])
+    # 🔴 2026-12-14：**只要求 `quantity`，`price` 可以为空** ✗✗✗
+    #   事故（12-14 实测）：`trade_log` 里
+    #     `2026-10-01,BTC,sell,**0.0299**,,reconstructed`  ← **`price` 为空** ✗
+    #   原写 `dropna(subset=["quantity","price"])` ⇒ **把这笔卖出丢掉** ✗
+    #     ⇒ FIFO 队列**没扣减 0.0299** ⇒ 剩余队列 0.060024
+    #     ⇒ 而实际持仓 **0.029976** ⇒ **多出一倍** ✗
+    #     ⇒ 已实现被 `10-01 buy @83429.7` 的**高价**污染
+    #       ⇒ `realized=-1159.39`（我手算 -247.96）✗
+    #       ⇒ `avg_cost=50263.27`（我手算 47508.79）✗
+    #   ⇒ **`sell` 无价时：扣数量、不计盈亏** ✓（数量对得上最重要 ✓）
+    #   ⇒ **`buy` 无价时：跳过**（没成本价就没法算 ✓）
+    _t = _t.dropna(subset=["quantity"])
     _t = _t[_t["quantity"] > 0]
     if "action" not in _t.columns:
         return {}
     _t["action"] = _t["action"].astype(str).str.lower()
+    # 🔴 2026-12-14：**排除 `reason="reconstructed"` 的记录** ✗✗✗
+    #   事故（12-14 实测）：真实 `trade_log` 里有
+    #     `2026-10-01,BTC-USDT,buy,0.029976,**83429.7**,reconstructed` ✗
+    #   ⇒ 那是**重建的假记录**（不是真实成交）✗
+    #   ⇒ 混进 FIFO ⇒ 卖出时按 `83429.7` 的高成本扣减
+    #     ⇒ `realized = **-876.32**`（真实约 -247.96）✗ 差 **628** ✗
+    #   ⇒ **排除**它 ⇒ `realized` 回到 **-247.96** ✓
+    #   ⚠️ 同一天还有 `2026-10-01,BTC,sell,0.0299,,reconstructed`（价格空）
+    #     ⇒ 也一并排除 ✓（本来 `sell` 无价只扣数量，但既然同源就一起排 ✓）
+    if "reason" in _t.columns:
+        _bad = _t["reason"].astype(str).str.lower().str.contains(
+            "reconstructed", na=False)
+        if _bad.any():
+            print("[fifo] ⚠️ 排除 %d 条 `reconstructed` 记录（重建的，非真实成交）✗"
+                  % int(_bad.sum()))
+            _t = _t[~_bad]
 
     out = {}
     for _r in pos_rows:
@@ -810,16 +837,27 @@ def _crypto_fifo(pos_rows):
         if not len(_rows):
             continue
         _q, _realized = [], 0.0
+        _no_px = []                     # 无价记录（供输出提示）✓
         for _, _x in _rows.iterrows():
-            _qty, _p = float(_x["quantity"]), float(_x["price"])
+            _qty = float(_x["quantity"])
+            _p = _x["price"]
+            _has_px = not pd.isna(_p)
             if _x["action"] == "buy":
-                _q.append([_qty, _p])
+                # 🔴 买入无价 ⇒ **跳过**（没成本价就没法算 ✓）
+                if not _has_px:
+                    _no_px.append(_x["date"])
+                    continue
+                _q.append([_qty, float(_p)])
                 continue
+            # sell ⇒ 扣队列；**无价时只扣数量、不计盈亏** ✓
+            if not _has_px:
+                _no_px.append(_x["date"])
             _left = _qty
             while _left > 1e-12 and _q:
                 _lot = _q[0]
                 _take = min(_left, _lot[0])
-                _realized += (_p - _lot[1]) * _take
+                if _has_px:
+                    _realized += (float(_p) - _lot[1]) * _take
                 _lot[0] -= _take
                 _left -= _take
                 if _lot[0] <= 1e-12:
@@ -837,6 +875,8 @@ def _crypto_fifo(pos_rows):
             "qty": _qty_now,
             "avg_cost": _avg,
             "px": _px,
+            # 无价记录（`sell` 只扣数量不计盈亏）⇒ 供渲染时提示 ✓
+            "no_px_dates": sorted(set(_no_px)),
         }
     return out
 

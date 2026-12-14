@@ -778,11 +778,30 @@ def main():
                   or _has_day(positions, date, "stock"))
     _has_crypto = (_has_day(accounts, _cdate, "crypto")
                    or _has_day(positions, _cdate, "crypto"))
-    if (_has_stock or _has_crypto) and not args.allow_overwrite:
-        print("[sync] ⛔ 快照已存在 ⇒ **拒绝覆盖**（默认行为）"
-              "：股票 %s=%s / crypto %s=%s"
-              % (date, _has_stock, _cdate, _has_crypto))
+    # 🔴 2026-12-14：**必须分账户判，不能用 `or`** ✗✗✗
+    #   事故（12-14 探针实测）：
+    #     `[sync] 股票 2026-12-11（交易日）/ crypto 2026-12-13（自然日）`
+    #     `[sync] ⛔ 快照已存在 ⇒ 拒绝覆盖：股票 12-11=**True** / crypto 12-13=**False**`
+    #     ⇒ **`_has_stock=True` 就整体 `return 0`** ✗
+    #     ⇒ 而 crypto 12-13（周日）**本该写** ⇒ **永远写不进去** ✗
+    #   后果链：
+    #     · 12-12/12-13 的 crypto 快照**永久缺失** ✗
+    #     · `invest_research` 取 crypto 最新日期 ⇒ 停在 **12-11** ✗
+    #     · 简报的 BTC 现价**永远是周五的**（与实时参考差 2.7%）✗
+    #   ⇒ **分账户独立判断**：已存在的那个跳过、不存在的照常写 ✓
+    #   ⚠️ 只有**两个都已存在**才整体退出 ✓
+    _skip_stock = _has_stock and not args.allow_overwrite
+    _skip_crypto = _has_crypto and not args.allow_overwrite
+    if _skip_stock or _skip_crypto:
+        print("[sync] ⛔ 分账户判断：股票 %s=%s（%s）/ crypto %s=%s（%s）"
+              % (date, _has_stock,
+                 "**跳过**" if _skip_stock else "**照常写**",
+                 _cdate, _has_crypto,
+                 "**跳过**" if _skip_crypto else "**照常写**"))
         print("     原因：盘后补跑会用「更晚的持仓」覆盖「已收盘日」的快照 ✗")
+        print("     ⚠️ **只跳过已存在的那个账户**，另一个照常写 ✓")
+    if _skip_stock and _skip_crypto:
+        print("[sync] ⛔ 两个账户都已存在 ⇒ **整体跳过**（默认行为）")
         print("     确实要覆盖 ⇒ 加 `--allow-overwrite`")
         return 0
     # 🔴 2026-11-27：剔除当日旧行前**先存下 crypto 的** ✓
@@ -807,21 +826,31 @@ def main():
     #   · stock  ⇒ 剔除 `date` 的 stock 行
     #   ⚠️ 不能整日剔除 —— 周六的 `date`(周五) 有股票行、`_cdate`(周六) 没有，
     #     整日剔除会把**周五的股票行**也删掉 ✗
+    # 🔴 2026-12-14：**被跳过的账户不能剔除** ✗✗✗
+    #   事故：`_skip_stock=True` 时若仍剔除 stock 行 ⇒
+    #     剔了又**不重写**（`sync_futu` 被跳过）⇒ **数据丢失** ✗
+    #   ⇒ 剔除必须**跟着 skip 走** ✓
+    _drop_crypto = not _skip_crypto      # crypto 要重写 ⇒ 才剔除旧行 ✓
+    _drop_stock = not _skip_stock        # stock  要重写 ⇒ 才剔除旧行 ✓
     if "account" in accounts.columns:
-        _keep_a = ~((accounts["date"].astype(str).str[:10] == _cdate)
-                    & (accounts["account"] == "crypto")) \
-                 & ~((accounts["date"].astype(str).str[:10] == date)
-                     & (accounts["account"] == "stock"))
-        accounts = accounts[_keep_a].reset_index(drop=True)
-    else:
+        _m_c = ((accounts["date"].astype(str).str[:10] == _cdate)
+                & (accounts["account"] == "crypto")) if _drop_crypto \
+            else pd.Series(False, index=accounts.index)
+        _m_s = ((accounts["date"].astype(str).str[:10] == date)
+                & (accounts["account"] == "stock")) if _drop_stock \
+            else pd.Series(False, index=accounts.index)
+        accounts = accounts[~(_m_c | _m_s)].reset_index(drop=True)
+    elif _drop_stock or _drop_crypto:
         accounts = accounts[accounts["date"] != date].reset_index(drop=True)
     if "account" in positions.columns:
-        _keep_p = ~((positions["date"].astype(str).str[:10] == _cdate)
-                    & (positions["account"] == "crypto")) \
-                 & ~((positions["date"].astype(str).str[:10] == date)
-                     & (positions["account"] == "stock"))
-        positions = positions[_keep_p].reset_index(drop=True)
-    else:
+        _m_c = ((positions["date"].astype(str).str[:10] == _cdate)
+                & (positions["account"] == "crypto")) if _drop_crypto \
+            else pd.Series(False, index=positions.index)
+        _m_s = ((positions["date"].astype(str).str[:10] == date)
+                & (positions["account"] == "stock")) if _drop_stock \
+            else pd.Series(False, index=positions.index)
+        positions = positions[~(_m_c | _m_s)].reset_index(drop=True)
+    elif _drop_stock or _drop_crypto:
         positions = positions[positions["date"] != date].reset_index(drop=True)
     a_before = len(accounts)
     p_before = len(positions)
@@ -829,7 +858,11 @@ def main():
     # （SDK 进 `_init_connect_sync` 就是无界重连 ✗，2026-10-28 连刷 3 小时把整条
     #   每日链拖死 ✗）。连不上就跳过富途、只用 OKX ✓，并把状态落盘给简报 ✓。
     futu_ok, futu_why = futu_health.preflight()
-    if futu_ok:
+    # 🔴 2026-12-14：**跳过的账户不调同步** ✗（否则白跑一次 API 还会重写）
+    if _skip_stock:
+        print("[sync] ⏭ 股票 %s 已存在 ⇒ 跳过富途同步 ✓" % date)
+        futu_health.write_status(True, "股票快照已存在，跳过", "sync_positions")
+    elif futu_ok:
         futu_health.guard(step="sync_positions")
         try:
             # 股票 ⇒ **交易日**（美东 16:00 收盘线，周末无行情）✓
@@ -841,7 +874,10 @@ def main():
         futu_health.write_status(False, futu_why, "sync_positions")
         print("[sync] %s ⇒ 跳过富途，仅用 OKX（状态已记入简报）" % futu_why)
     # crypto ⇒ **自然日**（7×24，周末照常成交）✓
-    accounts, positions = sync_okx(accounts, positions, _cdate)
+    if _skip_crypto:
+        print("[sync] ⏭ crypto %s 已存在 ⇒ 跳过 OKX 同步 ✓" % _cdate)
+    else:
+        accounts, positions = sync_okx(accounts, positions, _cdate)
     new_a = len(accounts) - a_before
     new_p = len(positions) - p_before
 
