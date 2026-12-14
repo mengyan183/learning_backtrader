@@ -58,28 +58,49 @@ DEFAULT_DATES = ("2026-12-12", "2026-12-13")
 
 
 def _candles(creds, sp, dates):
-    """从 OKX 拉日线收盘价 ⇒ {date: close} ✓"""
+    """从 OKX 拉日线收盘价 ⇒ {date: close} ✓。
+
+    🔴 2026-12-14：**不要传 `after`/`before`** ✗✗✗
+      第一次跑（`t-20261214-103629`）传了：
+        `&after=<12-10>&before=<12-15>`
+      结果 **0 根** ⇒ 12-12/13 的 `price` 退回「当前价 46681.50」✗
+        ⇒ 而 `invest_research` 取 crypto **最新日期**（12-13）✗
+        ⇒ 简报的 BTC 现价变成 12-11 的价 ✗ 与实时参考差 2.7% ✗
+        ⇒ **等于没补** ✗
+
+      ⚠️ OKX 的 `after`/`before` **语义反直觉** ✗
+        · `after`  ⇒ 请求**早于**该 `ts` 的数据
+        · `before` ⇒ 请求**晚于**该 `ts` 的数据
+        ⇒ 与「after = 之后」的直觉**相反** ✗
+        ⇒ 我传的方向反了 ⇒ 拿到空 ✗
+        （`probe_okx_candles.py` 里我加过「空则重试不带参数」的兜底 ✓
+          这次**忘了加** ✗）
+
+      ⇒ **直接拉最近 100 根，按日期筛** ✓ 最稳 ✓
+      （1D × 100 根 ≈ 3.3 个月 ⇒ 足够覆盖任何「补最近几天」的场景）
+    """
     import datetime as dt
     _out = {}
     if not dates:
         return _out
-    _b = dt.datetime.strptime(min(dates), "%Y-%m-%d").replace(
-        tzinfo=dt.timezone.utc) - dt.timedelta(days=2)
-    _e = dt.datetime.strptime(max(dates), "%Y-%m-%d").replace(
-        tzinfo=dt.timezone.utc) + dt.timedelta(days=2)
     try:
         r = sp._okx_request(
             creds,
             "/api/v5/market/history-candles?instId=BTC-USDT&bar=1D"
-            "&after=%s&before=%s&limit=100"
-            % (int(_b.timestamp() * 1000), int(_e.timestamp() * 1000)))
-        for x in (r.get("data") or []):
+            "&limit=100")
+        _rows = r.get("data") or []
+        print("     （拉到 %d 根日线）" % len(_rows))
+        for x in _rows:
             try:
                 _d = dt.datetime.fromtimestamp(
                     int(x[0]) / 1000, dt.timezone.utc).date().isoformat()
                 _out[_d] = float(x[4])          # close
             except Exception:                   # noqa: BLE001
                 continue
+        _hit = [d for d in dates if d in _out]
+        if len(_hit) < len(dates):
+            print("     ⚠️ 缺 %s（日线里没有）"
+                  % [d for d in dates if d not in _out])
     except Exception as e:                      # noqa: BLE001
         print("  ⚠️ 拉日线失败：%s" % str(e)[:110])
     return _out
@@ -91,6 +112,13 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="只看不改")
     ap.add_argument("--dates", default=",".join(DEFAULT_DATES),
                     help="逗号分隔的日期（默认 12-12,12-13）")
+    # 🔴 2026-12-14：**`--fix-price` 只修已有行的 `price`** ✗
+    #   事故：第一次跑（`t-20261214-103629`）时 `price` 退回「当前价」✗
+    #     ⇒ 12-12/13 的行**已插入但价是 12-11 的** ✗
+    #   而默认逻辑「已有 ⇒ 跳过」⇒ **改不了** ✗
+    #   ⇒ 本模式：已有行 ⇒ **只更新 `price`/`market_value`**，不插入 ✓
+    ap.add_argument("--fix-price", action="store_true",
+                    help="只修已有行的 price（不插入新行）")
     args = ap.parse_args()
     args.apply = args.apply and not args.dry_run
     _dates = [x.strip() for x in args.dates.split(",") if x.strip()]
@@ -152,21 +180,32 @@ def main():
     _fallback = float(_last["price"])
 
     # ---------- ③ 补 ----------
-    print("\n### ③ 待补")
-    _todo = []
+    print("\n### ③ 待补%s" % ("（**只修 price**）" if args.fix_price else ""))
+    _todo = []          # (date, price, src) —— 待**插入**
+    _fix = []           # (date, old_px, new_px) —— 待**改价**
     for _dt in _dates:
         _exist = d[(d["date"] == _dt) & (d["account"] == "crypto")]
-        if len(_exist):
-            print("     %s  已有 crypto 行 ⇒ **跳过** ✓" % _dt)
-            continue
         _p = _px.get(_dt, _fallback)
         _src = "日线" if _dt in _px else "当前价(估算)"
+        if len(_exist):
+            if args.fix_price:
+                _old = float(_exist.iloc[0]["price"])
+                if abs(_old - _p) > 1e-6:
+                    _fix.append((_dt, _old, _p))
+                    print("     %s  已有行  price **%.2f ⇒ %.2f**（%s）"
+                          % (_dt, _old, _p, _src))
+                else:
+                    print("     %s  已有行  price 已对（%.2f）⇒ **跳过** ✓"
+                          % (_dt, _old))
+            else:
+                print("     %s  已有 crypto 行 ⇒ **跳过** ✓" % _dt)
+            continue
         _todo.append((_dt, _p, _src))
         print("     %s  **待插入**  qty=%g  price=%.2f（%s）  cost=%.2f"
               % (_dt, _qty, _p, _src, _cost))
 
-    if not _todo:
-        print("\n  ⇒ 无需补 ✓")
+    if not _todo and not _fix:
+        print("\n  ⇒ 无需改动 ✓")
         return 0
 
     if not args.apply:
@@ -178,6 +217,17 @@ def main():
     shutil.copy2(POS, bak)
     print("\n  备份 ⇒ %s" % bak.name)
 
+    # 先改已有行的价 ✓
+    for _dt, _old, _p in _fix:
+        _sel = (d["date"] == _dt) & (d["account"] == "crypto")
+        d.loc[_sel, "price"] = round(_p, 4)
+        if "market_value" in d.columns:
+            d.loc[_sel, "market_value"] = (
+                d.loc[_sel, "qty"].astype(float) * _p).round(2)
+    if _fix:
+        print("  ✅ 已改价 %d 行" % len(_fix))
+
+    # 再插入缺的 ✓
     _cols = list(d.columns)
     _new = []
     for _dt, _p, _src in _todo:
@@ -192,14 +242,14 @@ def main():
             "cost": round(_cost, 4),
             "market_value": round(_qty * _p, 2),
         })
-        # `market_value` 若不存在 ⇒ 忽略 ✓
         _row = {k: v for k, v in _row.items() if k in _cols}
         _new.append(_row)
-    d = pd.concat([d, pd.DataFrame(_new)], ignore_index=True)
+    if _new:
+        d = pd.concat([d, pd.DataFrame(_new)], ignore_index=True)
     d = d.sort_values(["date", "account", "symbol"],
                       kind="stable").reset_index(drop=True)
     d.to_csv(POS, index=False, encoding="utf-8")
-    print("  ✅ 已写回：%d 行（+%d）" % (len(d), len(_new)))
+    print("  ✅ 已写回：%d 行（+%d 插入）" % (len(d), len(_new)))
 
     # ---------- ④ 验证 ----------
     print("\n### ④ 验证（crypto 连续段）")
