@@ -199,8 +199,29 @@ def check_h004():
     口径：09-25/09-29 持仓快照缺失（positions 仅 09-22/10-01/10-02），
     用 09-22（信号高位附近）vs 10-02（信号低位后）近似；浮亏=Σ qty×(price−cost)。
     判据：10-02 合计浮亏 ≤ 09-22 → falsified。
+
+    🔴 2026-12-14：**必须只用 `account == "stock"` 的日期轴** ✗✗✗
+      事故（12-14 的假说输出）：
+        `H-004 falsified：持仓浮亏 09-22=-1033.40 → **12-13=-1.13**（未扩大）`
+      ⇒ **`-1.13` 只是 BTC 的浮亏** ✗（YINN 的 -1249.72 没算进去）✗
+      根因：
+        ① `d1 = dates[-1]` 取的是**最新日期** ✗
+           而 docstring 说的是「09-22 ↔ **10-02** 近似」✗
+        ② **12-13 是周日** ⇒ `positions.csv` 那天**只有 crypto 行** ✗
+           （`sync_positions` 用 `crypto_date()` 写自然日 ✓
+             而股票只在工作日有快照 ✗）
+        ③ 于是 `pnl_by_date["2026-12-13"]` 只含 BTC ✗
+           ⇒ `p1 = -1.13` ⇒ `abs(-1.13) <= abs(-1033.40)` ⇒ **falsified** ✗
+           ⇒ **假 falsified** ✗
+
+      ⇒ 修法：**按 `account == "stock"` 过滤** ✓
+        （`_positions()` 不做任何过滤 ✓ 它混了 stock + crypto ✗）
+        ⇒ 股票只在工作日有快照 ⇒ `dates` 里不会出现周末 ✓
+      ⚠️ 没有 `account` 列时（旧 fixture）⇒ 退回不过滤 ✓ 兼容 ✓
     """
     pos = _positions()
+    if "account" in pos.columns:
+        pos = pos[pos["account"] == "stock"]
     pnl_by_date = {}
     for d, g in pos.groupby(pos["date"].dt.date):
         pnl_by_date[d.isoformat()] = float(
@@ -217,7 +238,9 @@ def check_h004():
         "id": "H-004", "status": "falsified" if falsified else "adopted",
         "evidence": "持仓浮亏 %s=%.2f → %s=%.2f（%s）" % (
             d0, p0, d1, p1, "未扩大" if falsified else "扩大"),
-        "note": "口径：09-25/09-29 快照缺失，以 %s↔%s 近似（信号 65.26→44.43 回落期）" % (d0, d1),
+        "note": "口径：**仅 stock 账户**（避开周末只有 crypto 的快照 ✗）；"
+                "09-25/09-29 快照缺失，以 %s↔%s 近似（信号 65.26→44.43 回落期）"
+                % (d0, d1),
     }
 
 
@@ -229,26 +252,64 @@ def check_h005():
 
 
 def check_h006():
-    """🔴 2026-12-09：**占位未实现**（MT-74 选项 b）✗
+    """🔴 2026-12-14：**实现真实判定** ✓（原来是占位）
 
-    事故（12-08 那份假说输出）：
-      `H-008 verifying：持仓每日快照仅 50 个交易日（需 ≥40）`
-      ⇒ **50 ≥ 40，文案自相矛盾** ✗
+    假说（`evolution/hypotheses.md` H-006）：
+      股票账户**累计盈亏**与该账户所持标的的**恐惧贪婪数值**同向变动
+      （数值上升 ⇒ 账户盈亏改善）。
 
-    根因：`check_h006/h008/h009` 都**硬编码 `status="verifying"`**，
-      没有 `if n >= N` 分支 ⇒ **等多久都不会变** ✗
-      （MT-74 已点名此问题，当时选 (b) 占位，但**文案仍写「需 ≥60 日」**⇒ 继续误导 ✗）
+    检验：
+      · 取 2026-01-01 起每日**股票账户累计盈亏**与**恐惧贪婪数值**
+      · 计算**日度差分**的**斯皮尔曼等级相关系数**
+      · 样本量 ≥ **60 个交易日**
+    判据：
+      · ρ **< 0.1**，或 p **> 0.05**（不显著为正）⇒ **falsified**
 
-    ⇒ 现在按 MT-74 的要求：**明确标「占位未实现」**，
-      **不再显示「需 ≥N 日」**（那会让人以为「攒够就会自动变」✗）✓
+    ⚠️ 口径：
+      · 「累计盈亏」用 `net_value`（**差分会消掉常数** ✓）
+        ⇒ `d(net_value)` 与 `d(fg_index)` 做相关 ✓
+      · 「恐惧贪婪数值」用 `features.csv` 的 **`fg_index`** ✓
+      · 只取 **`account == "stock"`** 的账户行 ✓（crypto 不是股票账户 ✗）
     """
-    n = _accounts()[_accounts()["account"] == "stock"]["date"].nunique()
-    return {"id": "H-006", "status": "verifying",
-            "evidence": "**判定逻辑未实现（占位）** —— 当前股票账户快照 %d 个交易日，"
-                        "但代码里没有真实判定分支 ⇒ **状态不会随样本增加而变化** ✗"
-                        % n,
-            "note": "需先实现「斯皮尔曼相关」判定（用 `qty × (price − cost)` 自算），"
-                    "实现后本行才会真正判定 ✓"}
+    try:
+        from scipy.stats import spearmanr
+    except Exception:                                   # noqa: BLE001
+        return {"id": "H-006", "status": "verifying",
+                "evidence": "**scipy 不可用** ⇒ 无法算斯皮尔曼相关 ✗",
+                "note": "需先 `pip install scipy`"}
+
+    acc = _accounts()
+    if "account" in acc.columns:
+        acc = acc[acc["account"] == "stock"]
+    acc = acc[["date", "net_value"]].dropna().sort_values("date")
+    _f = os.path.join(DATA, "features.csv")
+    if not os.path.isfile(_f):
+        return {"id": "H-006", "status": "verifying",
+                "evidence": "`features.csv` 不存在 ✗", "note": ""}
+    feat = pd.read_csv(_f, parse_dates=["date"])
+    if "fg_index" not in feat.columns:
+        return {"id": "H-006", "status": "verifying",
+                "evidence": "`features.csv` 无 `fg_index` 列 ✗", "note": ""}
+    m = acc.merge(feat[["date", "fg_index"]], on="date", how="inner")
+    m = m[m["date"] >= "2026-01-01"].sort_values("date")
+    m["d_net"] = m["net_value"].diff()
+    m["d_fg"] = m["fg_index"].diff()
+    m = m.dropna(subset=["d_net", "d_fg"])
+    n = len(m)
+    if n < 60:
+        return {"id": "H-006", "status": "verifying",
+                "evidence": "样本 **%d** 个交易日（需 ≥60）" % n,
+                "note": "日度差分后的有效样本"}
+    rho, p = spearmanr(m["d_net"], m["d_fg"])
+    falsified = (float(rho) < 0.1) or (float(p) > 0.05)
+    return {
+        "id": "H-006",
+        "status": "falsified" if falsified else "adopted",
+        "evidence": "日度差分斯皮尔曼 **ρ=%.3f**，p=**%.3f**，样本 **%d** 个交易日"
+                    "（判据：ρ<0.1 或 p>0.05 ⇒ falsified）"
+                    % (float(rho), float(p), n),
+        "note": "口径：`net_value` 差分 vs `fg_index` 差分（**仅 stock 账户** ✓）",
+    }
 
 
 def check_h007():
@@ -258,31 +319,160 @@ def check_h007():
 
 
 def check_h008():
-    """🔴 2026-12-09：**占位未实现**（同 H-006）✗
+    """🔴 2026-12-14：**实现真实判定** ✓（原来是占位）
 
-    事故：输出「持仓每日快照仅 **50** 个交易日（需 **≥40**）」
-      ⇒ 50 ≥ 40 ⇒ **文案自相矛盾** ✗（读者会以为代码算错了）
-    根因：硬编码 `verifying`，没有真实判定 ✗
-    ⇒ 改标「占位未实现」✓
+    假说（`evolution/hypotheses.md` H-008）：
+      持仓中 **2 倍及以上杠杆标的**合计占比越高
+      ⇒ 股票账户**累计盈亏的日内波动幅度**越大。
+
+    检验：
+      · 对 2026-09 至 2026-12 每日快照
+      · 计算**杠杆标的市值 / 总资产**比例
+      · 与该日**累计盈亏日变动绝对值**做**回归**，样本 ≥ **40 个交易日**
+    判据：
+      · 回归**斜率 ≤ 0**，或 **R² < 0.10** ⇒ **falsified**
+
+    ⚠️ 口径：
+      · 「杠杆标的」= `LEVER_ETF`（YINN/GDXU/CRCG/CONL/AXTX）✓
+        ⇒ 都是 **2x+** ✓（YINN 3x / GDXU 2x / CONL 2x …）
+      · 「总资产」= `accounts` 的 `net_value` ✓
+      · 「累计盈亏日变动」= `day_pnl` ✓（现成列 ✓）
+      · 只取 **`account == "stock"`** ✓
     """
-    n = _positions()["date"].nunique()
-    return {"id": "H-008", "status": "verifying",
-            "evidence": "**判定逻辑未实现（占位）** —— 当前持仓快照 %d 个交易日，"
-                        "但代码里没有真实判定分支 ⇒ **状态不会随样本增加而变化** ✗"
-                        % n,
-            "note": "需先实现「杠杆占比 vs 日波动」回归判定，"
-                    "实现后本行才会真正判定 ✓"}
+    try:
+        from scipy.stats import linregress
+    except Exception:                                   # noqa: BLE001
+        return {"id": "H-008", "status": "verifying",
+                "evidence": "**scipy 不可用** ⇒ 无法回归 ✗",
+                "note": "需先 `pip install scipy`"}
+
+    acc = _accounts()
+    if "account" in acc.columns:
+        acc = acc[acc["account"] == "stock"]
+    if "day_pnl" not in acc.columns or "net_value" not in acc.columns:
+        return {"id": "H-008", "status": "verifying",
+                "evidence": "`accounts.csv` 缺 `day_pnl`/`net_value` ✗",
+                "note": ""}
+    acc = acc[["date", "net_value", "day_pnl"]].dropna().sort_values("date")
+
+    pos = _positions()
+    if "account" in pos.columns:
+        pos = pos[pos["account"] == "stock"]
+    if "market_value" not in pos.columns or "symbol" not in pos.columns:
+        return {"id": "H-008", "status": "verifying",
+                "evidence": "`positions.csv` 缺 `market_value`/`symbol` ✗",
+                "note": ""}
+    pos = pos.copy()
+    pos["market_value"] = pd.to_numeric(pos["market_value"], errors="coerce")
+    _lev = pos[pos["symbol"].astype(str).str.upper().isin(
+        [x.upper() for x in LEVER_ETF])]
+    _levmv = _lev.groupby("date")["market_value"].sum()
+    _df = acc.merge(_levmv.rename("lev_mv"), on="date", how="left")
+    _df["lev_mv"] = _df["lev_mv"].fillna(0.0)
+    _df["lev_ratio"] = _df["lev_mv"] / _df["net_value"].replace(0, np.nan)
+    _df["abs_day"] = _df["day_pnl"].abs()
+    _df = _df.dropna(subset=["lev_ratio", "abs_day"])
+    _df = _df[_df["date"] >= "2026-09-01"]
+    n = len(_df)
+    if n < 40:
+        return {"id": "H-008", "status": "verifying",
+                "evidence": "样本 **%d** 个交易日（需 ≥40）" % n, "note": ""}
+    _r = linregress(_df["lev_ratio"], _df["abs_day"])
+    _r2 = float(_r.rvalue) ** 2
+    _slope = float(_r.slope)
+    falsified = (_slope <= 0) or (_r2 < 0.10)
+    return {
+        "id": "H-008",
+        "status": "falsified" if falsified else "adopted",
+        "evidence": "回归 **斜率=%.2f**，**R²=%.3f**，样本 **%d** 个交易日"
+                    "（判据：斜率≤0 或 R²<0.10 ⇒ falsified）"
+                    % (_slope, _r2, n),
+        "note": "口径：杠杆标的市值/净值 vs |day_pnl|（**仅 stock 账户** ✓）",
+    }
 
 
 def check_h009():
-    """🔴 2026-12-09：**占位未实现**（同 H-006）✗"""
-    n = _positions()["date"].nunique()
-    return {"id": "H-009", "status": "verifying",
-            "evidence": "**判定逻辑未实现（占位）** —— 当前持仓快照 %d 个交易日，"
-                        "但代码里没有真实判定分支 ⇒ **状态不会随样本增加而变化** ✗"
-                        % n,
-            "note": "需先实现「T+10 前瞻收益」判定（占比>28%% vs <20%% 的负收益比例差异），"
-                    "实现后本行才会真正判定 ✓"}
+    """🔴 2026-12-14：**实现真实判定** ✓（原来是占位）
+
+    假说（`evolution/hypotheses.md` H-009）：
+      **单一标的市值占比超过 28%** 后，该标的在随后 **10 个交易日**内
+      出现**负收益**的概率高于**占比低于 20%** 时。
+
+    检验：
+      · 取全部持仓快照，标记每日**占比 > 28%** 的标的
+      · 统计其 **T+10 收益率**为负的比例
+      · 以**占比 < 20%** 的标的为对照组，做**比例差异检验**
+    判据：
+      · 高占比组负收益率比例**不高于**低占比组
+      · 或差异的 **p 值 > 0.05** ⇒ **falsified**
+
+    ⚠️ 口径：
+      · 「占比」= `market_value / net_value` ✓
+      · 「T+10 收益率」= `price[t+10] / price[t] − 1` ✓
+        （用 `positions.csv` 的 `price`，它是快照时刻价 ✓）
+      · 只取 **`account == "stock"`** ✓
+      · 两比例 z 检验：`p = 2*(1 - Φ(|z|))` ✓
+    """
+    try:
+        from scipy.stats import norm
+    except Exception:                                   # noqa: BLE001
+        return {"id": "H-009", "status": "verifying",
+                "evidence": "**scipy 不可用** ⇒ 无法做比例检验 ✗",
+                "note": "需先 `pip install scipy`"}
+
+    acc = _accounts()
+    if "account" in acc.columns:
+        acc = acc[acc["account"] == "stock"]
+    if "net_value" not in acc.columns:
+        return {"id": "H-009", "status": "verifying",
+                "evidence": "`accounts.csv` 缺 `net_value` ✗", "note": ""}
+    acc = acc[["date", "net_value"]].dropna().sort_values("date")
+
+    pos = _positions()
+    if "account" in pos.columns:
+        pos = pos[pos["account"] == "stock"]
+    if not {"market_value", "price", "symbol"} <= set(pos.columns):
+        return {"id": "H-009", "status": "verifying",
+                "evidence": "`positions.csv` 缺 `market_value`/`price`/`symbol` ✗",
+                "note": ""}
+    pos = pos.copy()
+    for c in ("market_value", "price"):
+        pos[c] = pd.to_numeric(pos[c], errors="coerce")
+    _df = pos.merge(acc, on="date", how="inner")
+    _df = _df[_df["net_value"] > 0]
+    _df["ratio"] = _df["market_value"] / _df["net_value"]
+    _df = _df.dropna(subset=["ratio", "price"])
+
+    # T+10 收益率：按 symbol 排序后向前取 10 行
+    _df = _df.sort_values(["symbol", "date"]).reset_index(drop=True)
+    _df["fwd10"] = (_df.groupby("symbol")["price"].shift(-10)
+                    / _df["price"] - 1.0)
+    _df = _df.dropna(subset=["fwd10"])
+    _hi = _df[_df["ratio"] > 0.28]
+    _lo = _df[_df["ratio"] < 0.20]
+    if len(_hi) < 5 or len(_lo) < 5:
+        return {"id": "H-009", "status": "verifying",
+                "evidence": "高占比组 **%d** 条 / 低占比组 **%d** 条（各需 ≥5）"
+                            % (len(_hi), len(_lo)),
+                "note": ""}
+    _p_hi = float((_hi["fwd10"] < 0).mean())
+    _p_lo = float((_lo["fwd10"] < 0).mean())
+    # 两比例 z 检验
+    _n1, _n2 = len(_hi), len(_lo)
+    _p = (_p_hi * _n1 + _p_lo * _n2) / (_n1 + _n2)
+    _se = np.sqrt(max(_p * (1 - _p) * (1.0 / _n1 + 1.0 / _n2), 1e-12))
+    _z = (_p_hi - _p_lo) / _se
+    _pval = float(2 * (1 - norm.cdf(abs(_z))))
+    falsified = (_p_hi <= _p_lo) or (_pval > 0.05)
+    return {
+        "id": "H-009",
+        "status": "falsified" if falsified else "adopted",
+        "evidence": "高占比组(>28%%) 负收益 **%.1f%%**（n=%d） vs 低占比组(<20%%) "
+                    "**%.1f%%**（n=%d），z=**%.2f**，p=**%.3f**"
+                    % (_p_hi * 100, _n1, _p_lo * 100, _n2, _z, _pval),
+        "note": "口径：占比=市值/净值；T+10 收益=`price[t+10]/price[t]−1`"
+                "（**仅 stock 账户** ✓）",
+    }
 
 
 CHECKS = [check_h002, check_h003, check_h004, check_h005,
