@@ -717,6 +717,17 @@ def main():
     ap.add_argument("--check", action="store_true", help="仅查看当前快照状态，不执行任何同步")
     ap.add_argument("--allow-overwrite", action="store_true",
                     help="允许覆盖当日已存在的快照（默认拒绝，见 2026-11-20 事故）")
+    # 🔴 2026-12-14：**`--only-crypto` 只跑 OKX，完全不碰股票** ✗✗✗
+    #   动机：补 12-13 的 crypto 净值需要 `--allow-overwrite` ✗
+    #     而它会**同时重写股票 12-11** ✗
+    #     ⇒ 拿的是**现在的**富途持仓 ⇒ 如果 12-11 收盘后到今天有交易
+    #       ⇒ 12-11 的历史会被**改成 12-14 的持仓** ✗
+    #       ⇒ `derive_trades` 靠相邻日差集反推 ⇒ **凭空多出假交易** ✗
+    #     （这正是 2026-11-20 那条教训的场景 ✓）
+    #   ⇒ 本开关：`_skip_stock` **强制为 True** ⇒ 股票一行都不动 ✓
+    #     连「剔除当日旧行」也跳过 ✓（`_drop_stock = False`）
+    ap.add_argument("--only-crypto", action="store_true",
+                    help="只同步 crypto（OKX），完全不碰股票（富途）")
     args = ap.parse_args()
 
     mode = os.environ.get("FG_SYNC_MODE", "static").strip().lower()
@@ -790,8 +801,12 @@ def main():
     #     · 简报的 BTC 现价**永远是周五的**（与实时参考差 2.7%）✗
     #   ⇒ **分账户独立判断**：已存在的那个跳过、不存在的照常写 ✓
     #   ⚠️ 只有**两个都已存在**才整体退出 ✓
-    _skip_stock = _has_stock and not args.allow_overwrite
+    # ⚠️ `--only-crypto` ⇒ **股票强制跳过**（不看 `_has_stock`）✓
+    _skip_stock = bool(args.only_crypto) or (
+        _has_stock and not args.allow_overwrite)
     _skip_crypto = _has_crypto and not args.allow_overwrite
+    if args.only_crypto:
+        print("[sync] 🔒 `--only-crypto` ⇒ **股票强制跳过**（不动富途）✓")
     if _skip_stock or _skip_crypto:
         print("[sync] ⛔ 分账户判断：股票 %s=%s（%s）/ crypto %s=%s（%s）"
               % (date, _has_stock,
