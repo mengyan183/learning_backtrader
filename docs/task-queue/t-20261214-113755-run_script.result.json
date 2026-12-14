@@ -1,0 +1,17 @@
+{
+  "id": "t-20261214-113755-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "sync_positions.py",
+    "args": [
+      "--only-crypto",
+      "--allow-overwrite"
+    ]
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"sync_positions.py\", \"args\": [\"--only-crypto\", \"--allow-overwrite\"], \"stdout\": \"[sync] FG_SYNC_MODE=static：不调用任何外部 API（公司电脑模式）。\\n[sync] 现有快照保持原样：accounts 108 行 / positions 260 行。\\n[sync] 如需在家动态同步：FG_SYNC_MODE=live python scripts/sync_positions.py\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-14T11:39:21",
+  "finished_at": "2026-12-14T11:39:22",
+  "duration_s": 0.97
+}
