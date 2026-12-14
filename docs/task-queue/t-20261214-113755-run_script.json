@@ -1,0 +1,13 @@
+{
+  "id": "t-20261214-113755-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "sync_positions.py",
+    "args": [
+      "--only-crypto",
+      "--allow-overwrite"
+    ]
+  },
+  "status": "pending",
+  "created_at": "2026-12-14T11:37:55"
+}
