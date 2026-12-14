@@ -1,0 +1,9 @@
+{
+  "id": "t-20261214-114612-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "run_sync_crypto.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-14T11:46:12"
+}
