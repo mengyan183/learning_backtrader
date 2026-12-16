@@ -1,9 +1,0 @@
-{
-  "id": "t-20261214-095834-run_script",
-  "action": "run_script",
-  "params": {
-    "script": "probe_1212_gap.py"
-  },
-  "status": "pending",
-  "created_at": "2026-12-14T09:58:34"
-}
