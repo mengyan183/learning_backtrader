@@ -222,16 +222,43 @@ def check_h004():
     pos = _positions()
     if "account" in pos.columns:
         pos = pos[pos["account"] == "stock"]
-    pnl_by_date = {}
+    # 🔴 2026-12-16：**必须只用「两个日期都有的标的」比较** ✗✗✗
+    #   事故（12-16 探针）：
+    #     `09-22 = -1718.69`（**YINN + AXTX + CRCG 三个标的**）✗
+    #     `12-15 = -1412.84`（**只有 YINN**，AXTX/CRCG 已清仓）✗
+    #     ⇒ `abs(-1412.84) <= abs(-1718.69)` ⇒ **falsified** ✗
+    #   ⇒ **不可比** ✗ —— 浮亏「缩小」不是真的缩小，是**标的变少了** ✗
+    #   ⇒ 修法：**取两日期的 symbol 交集** ✓
+    #     只算「在 d0 和 d1 都存在」的标的的浮亏 ✓
+    #   ⚠️ 这样比较的是「同一组标的的浮亏变化」✓
+    #   ⚠️ 若交集为空 ⇒ 返回 verifying（不硬判）✓
+    if "symbol" not in pos.columns:
+        return {"id": "H-004", "status": "verifying",
+                "evidence": "`positions.csv` 无 `symbol` 列 ⇒ 无法取标的交集 ✗",
+                "note": ""}
+    _pnl = {}
+    _syms = {}
     for d, g in pos.groupby(pos["date"].dt.date):
-        pnl_by_date[d.isoformat()] = float(
-            (g["qty"] * (g["price"] - g["cost"])).sum())
-    dates = sorted(pnl_by_date)
+        _k = d.isoformat()
+        _pnl[_k] = float((g["qty"] * (g["price"] - g["cost"])).sum())
+        _syms[_k] = set(g["symbol"].astype(str))
+    dates = sorted(_pnl)
     if len(dates) < 2:
         return {"id": "H-004", "status": "verifying",
                 "evidence": "持仓快照仅 %s，需两个可比日期" % dates, "note": ""}
     d0, d1 = dates[0], dates[-1]
-    p0, p1 = pnl_by_date[d0], pnl_by_date[d1]
+    # 只算「两日期都有的标的」的浮亏 ✓
+    _common = _syms[d0] & _syms[d1]
+    if not _common:
+        return {"id": "H-004", "status": "verifying",
+                "evidence": "两日期（%s / %s）无共同标的 ⇒ 不可比 ✗"
+                            % (d0, d1), "note": ""}
+    _g0 = pos[(pos["date"].dt.date == pd.Timestamp(d0).date())
+              & (pos["symbol"].astype(str).isin(_common))]
+    _g1 = pos[(pos["date"].dt.date == pd.Timestamp(d1).date())
+              & (pos["symbol"].astype(str).isin(_common))]
+    p0 = float((_g0["qty"] * (_g0["price"] - _g0["cost"])).sum())
+    p1 = float((_g1["qty"] * (_g1["price"] - _g1["cost"])).sum())
     # 浮亏金额取绝对值：-1033 → -3419 即浮亏扩大（更负）。
     falsified = abs(p1) <= abs(p0)
     return {
@@ -448,8 +475,40 @@ def check_h009():
     _df["fwd10"] = (_df.groupby("symbol")["price"].shift(-10)
                     / _df["price"] - 1.0)
     _df = _df.dropna(subset=["fwd10"])
-    _hi = _df[_df["ratio"] > 0.28]
-    _lo = _df[_df["ratio"] < 0.20]
+    # 🔴 2026-12-16：**必须按标的分别算** ✗✗✗
+    #   事故（12-16 探针）：
+    #     高占比组（>28%）**全是 GDXU**（ratio 0.29~0.33）✗
+    #     低占比组（<20%）**全是 AXTX**（ratio 0.08~0.14）✗
+    #     ⇒ 比较的是「GDXU 的 T+10 收益」vs「AXTX 的 T+10 收益」✗
+    #     ⇒ **不是「同一标的、不同占比」** ✗
+    #     ⇒ 而 H-009 的假设说的是「**单一标的**市值占比超过 28% 后
+    #       **该标的**……高于占比低于 20% 时」⇒ **必须同标的对比** ✗
+    #
+    #   ⇒ 修法：**按 symbol 分组** ✓
+    #     · 每个 symbol 内：高占比（>28%）vs 低占比（<20%）
+    #     · 只保留**同时有高、低两组**的 symbol ✓
+    #       （否则是「不同标的」的对比 ✗）
+    #     · 合并所有「有对比」的 symbol 做两比例 z 检验 ✓
+    #     ⚠️ 若**没有**这样的 symbol ⇒ **verifying**（无法检验）✗
+    #       ⇒ **不是 falsified** ✗ —— 「没有样本」≠「假设不成立」✓
+    _hi_parts, _lo_parts, _per_sym = [], [], []
+    for _sym, _g in _df.groupby("symbol"):
+        _h = _g[_g["ratio"] > 0.28]
+        _l = _g[_g["ratio"] < 0.20]
+        if len(_h) and len(_l):
+            _per_sym.append("%s(%d/%d)" % (_sym, len(_h), len(_l)))
+            _hi_parts.append(_h)
+            _lo_parts.append(_l)
+    if not _per_sym:
+        # 没有任何标的同时出现过「高占比」和「低占比」⇒ 无法同标的对比 ✗
+        _syms = sorted(_df["symbol"].unique())
+        return {"id": "H-009", "status": "verifying",
+                "evidence": "**无标的同时有高/低占比样本** ⇒ 无法同标的对比 ✗"
+                            "（标的 %s）" % _syms,
+                "note": "假设要求「**同一标的**在不同占比下比较」；"
+                        "当前每个标的的占比几乎不变 ⇒ 样本不足 ⇒ 保持 verifying"}
+    _hi = pd.concat(_hi_parts, ignore_index=True)
+    _lo = pd.concat(_lo_parts, ignore_index=True)
     if len(_hi) < 5 or len(_lo) < 5:
         return {"id": "H-009", "status": "verifying",
                 "evidence": "高占比组 **%d** 条 / 低占比组 **%d** 条（各需 ≥5）"
@@ -468,10 +527,12 @@ def check_h009():
         "id": "H-009",
         "status": "falsified" if falsified else "adopted",
         "evidence": "高占比组(>28%%) 负收益 **%.1f%%**（n=%d） vs 低占比组(<20%%) "
-                    "**%.1f%%**（n=%d），z=**%.2f**，p=**%.3f**"
-                    % (_p_hi * 100, _n1, _p_lo * 100, _n2, _z, _pval),
+                    "**%.1f%%**（n=%d），z=**%.2f**，p=**%.3f**；"
+                    "**同标的对比**：%s"
+                    % (_p_hi * 100, _n1, _p_lo * 100, _n2, _z, _pval,
+                       "、".join(_per_sym)),
         "note": "口径：占比=市值/净值；T+10 收益=`price[t+10]/price[t]−1`"
-                "（**仅 stock 账户** ✓）",
+                "（**仅 stock 账户** ✓）；**按标的分别算** ✓",
     }
 
 

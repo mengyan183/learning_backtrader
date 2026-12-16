@@ -2250,7 +2250,13 @@ HYPOTHESES = {
 #   id -> (desc, missing_dep)
 PENDING = {
     "H-006": ('账户累计盈亏日差分 × fg_index 的 Spearman 相关（≥60 交易日）', 'Data/accounts.csv（本机仅 1 日快照，需 ≥60 交易日）'),
-    "H-008": ('杠杆标的占比 vs 累计盈亏日变动回归（≥40 交易日）', 'Data/positions.csv（本机仅 1 日快照，需 ≥40 交易日）'),
+    # 🔴 2026-12-16：**`H-008` 已实现** ✓ 移出 PENDING ✗
+    #   它在 `evolve_verify.check_h008` 里 ✓（2026-12-16 实跑：
+    #     斜率 805.93、R² 0.179、样本 55 ⇒ **adopted**）✓
+    #   ⇒ 留在 PENDING 会导致自检报错：
+    #     `③ PENDING 的 H-008 状态 = 'adopted' ⇒ 挂起假说不应是已归档/已采纳` ✗
+    #   ⚠️ 本脚本（`verify_hypotheses`）**没有** H-008 的实现 ✗
+    #     ⇒ 只从 PENDING 移除 ✓（验证由 `evolve_verify` 负责 ✓）
     # 🔴 2026-11-05：`H-009` **已实现** ✓ 移出 PENDING ✗ 见 CUSTOM ✗
     # 🔴 2026-11-12：`H-011` **已实现** ✓ 移出 PENDING ✗ 见 CUSTOM ✗
     #    （数据源按 MT-57 切到 positions 自算，不再依赖 accounts.unrealized_pnl ✗）
