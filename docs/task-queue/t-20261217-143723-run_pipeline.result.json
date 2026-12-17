@@ -1,0 +1,11 @@
+{
+  "id": "t-20261217-143723-run_pipeline",
+  "action": "run_pipeline",
+  "params": {},
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"stdout\": \"\", \"stderr\": \"\"}",
+  "started_at": "2026-12-17T14:41:37",
+  "finished_at": "2026-12-17T14:41:43",
+  "duration_s": 5.89
+}
