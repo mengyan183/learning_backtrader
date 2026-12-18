@@ -3737,7 +3737,22 @@ def build_brief_sections(snap, sentiment, attribution, judge, news=None):
 #: 因子 → **外部源**文件（只列有发布时滞的；price/breadth 由 features 自算 ✓）
 _FACTOR_SOURCE = {
     "putcall": "Data/raw/putcall_daily_latest.csv",
-    "vix": "Data/raw/vix_history.csv",
+    # 🔴 2026-12-18：**`vix` 的源文件是 `vix.csv`，不是 `vix_history.csv`** ✗✗✗
+    #   事故（12-17 简报）：
+    #     `VIX 41.4 中性(T-1)〔12-16〕`
+    #   而 `vix.csv` 已有 12-17 的 20.38 ✓（VixFactor 用的就是它）
+    #   ⇒ 简报的 `〔12-16〕` 是 **`vix_history.csv`** 的最后日期 ✗
+    #   ⇒ 那是 `fetch_sentiment.py` 写的（**sentiment.csv 用**），
+    #     与 VixFactor **无关** ✗
+    #   ⇒ 读者会误以为「VIX 因子停在 12-16」✗
+    #
+    #   ⚠️ 两个文件不同源：
+    #     · `vix.csv`         ← `update_indices()`（每日链步骤 6）
+    #                           ⇒ pipeline.load_wide 读它 ✓
+    #     · `vix_history.csv` ← `fetch_sentiment.py`（每日链步骤 26）
+    #                           ⇒ 只进 sentiment.csv ✗
+    #   ⇒ `_factor_source_dates` 应指向 **真正喂给因子的文件** ✓
+    "vix": "Data/raw/vix.csv",
     # 🔴 2026-11-25：**去掉 `fed`** ✗
     #   ① `fed` 分数来自 `config.FED_POLICY_PERIODS`（**硬编码政策表**），
     #      不是时间序列 ⇒ 标「源文件日期」语义就是错的 ✗
