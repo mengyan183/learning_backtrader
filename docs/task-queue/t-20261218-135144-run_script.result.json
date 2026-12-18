@@ -1,0 +1,13 @@
+{
+  "id": "t-20261218-135144-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_curl_browser.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"probe_curl_browser.py\", \"args\": [], \"stdout\": \"URL: https://api.nasdaq.com/api/quote/BITX/historical?assetclass=etf&fromdate=2026-12-16&limit=9999\\n\\n=== A. 默认 UA（baseline） ===\\n  rc=92  耗时=1.26s  http=000  curl_time=1.238094\\n  body[0:200]: '\\\\n'\\n  err: curl: (92) HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)\\n\\n=== B. 浏览器头 + HTTP/2 ===\\n  rc=92  耗时=1.37s  http=000  curl_time=1.350533\\n  body[0:200]: '\\\\n'\\n  err: curl: (92) HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)\\n\\n=== C. 浏览器头 + HTTP/1.1 ===\\n  rc=28  耗时=15.02s  http=000  curl_time=15.000437\\n  body[0:200]: '\\\\n'\\n  err: curl: (28) Operation timed out after 15000 milliseconds with 0 bytes received\\n\\n=== D. 代码头 + HTTP/1.1 ===\\n  rc=28  耗时=15.16s  http=000  curl_time=15.142706\\n  body[0:200]: '\\\\n'\\n  err: curl: (28) Operation timed out after 15142 milliseconds with 0 bytes received\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-18T13:52:59",
+  "finished_at": "2026-12-18T13:53:32",
+  "duration_s": 32.86
+}
