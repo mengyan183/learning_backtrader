@@ -1,0 +1,13 @@
+{
+  "id": "t-20261218-112029-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_ipv6_nasdaq.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"probe_ipv6_nasdaq.py\", \"args\": [], \"stdout\": \"============================================================\\n### ① getaddrinfo 顺序\\n  总数 3：v4=1  v6=2\\n  v4: ['23.35.119.71']\\n  v6: ['2600:1415:6c00:380::1b46', '2600:1415:6c00:388::1b46']\\n  前 6 个 family： ['AF_INET', 'AF_INET6', 'AF_INET6']\\n\\n============================================================\\n### ②③ 强制 family 的 TCP 443 连接（5s）\\n  IPv4 23.35.119.71                 ✅ 0.12s\\n  IPv6 2600:1415:6c00:380::1b46     ❌ 0.00s  OSError: [Errno 65] No route to host\\n  IPv6 2600:1415:6c00:388::1b46     ❌ 0.00s  OSError: [Errno 65] No route to host\\n\\n============================================================\\n### ④⑤ 强制 family 的 HTTPS GET（15s）\\n  强制 IPv4 ⇒ ❌ 失败  15.26s  TimeoutError: The read operation timed out\\n  强制 IPv6 ⇒ ❌ 失败  0.00s  URLError: <urlopen error [Errno 65] No route to host>\\n\\n============================================================\\n### ⑥ curl -4 / -6（如果可用）\\n  curl -4 ⇒ rc=92  0.43s  out=000  err=curl: (92) HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err\\n  curl -6 ⇒ rc=7  0.02s  out=000  err=curl: (7) Failed to connect to api.nasdaq.com port 443 after 3 ms: Cou\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-18T11:23:23",
+  "finished_at": "2026-12-18T11:23:40",
+  "duration_s": 16.11
+}
