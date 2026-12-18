@@ -1,9 +1,0 @@
-{
-  "id": "t-20261216-141854-run_script",
-  "action": "run_script",
-  "params": {
-    "script": "evolve_verify.py"
-  },
-  "status": "pending",
-  "created_at": "2026-12-16T14:18:54"
-}
