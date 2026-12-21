@@ -1,0 +1,13 @@
+{
+  "id": "t-20261221-100750-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_crypto_alt_source.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"probe_crypto_alt_source.py\", \"args\": [], \"stdout\": \"============================================================\\n### ① yfinance\\n  ✅ yfinance 已装：1.7.0\\n\\n### ② yfinance 拉 BITX\\n  ❌ YFRateLimitError: Too Many Requests. Rate limited. Try after a while.\\n\\n============================================================\\n### ③ 富途 OpenD 拉 US.BITX 日线\\n  futu 版本：10.12.7208\\n2026-12-21 10:09:14,642 | 49013 | 140704265769408 | [open_context_base.py:411] _init_connect_sync: New connect ready: conn=7540599232728275584(1) context=<futu.quote.open_quote_context.OpenQuoteContext object at 0x7fcc2de81a80>\\n  ❌ ValueError: too many values to unpack (expected 2)\\n2026-12-21 10:09:14,734 | 49013 | 123145353998336 | [open_context_base.py:522] on_disconnect: Disconnected: conn=0(1) reason=CallClose\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-21T10:09:11",
+  "finished_at": "2026-12-21T10:09:14",
+  "duration_s": 3.48
+}
