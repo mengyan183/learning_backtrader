@@ -615,6 +615,60 @@ def fetch_crypto_symbol(symbol, limit=9999, fromdate="2010-01-01"):
     return parse_nasdaq_rows(rows, symbol)
 
 
+def fetch_crypto_symbol_futu(symbol, fromdate="2020-01-01", max_count=1000):
+    """用**富途 OpenD** 拉美股日线 —— **Nasdaq 的 fallback** ✓（2026-12-21）。
+
+    🔴 为什么需要：
+      2026-12-18 起 `api.nasdaq.com` 的 HTTPS 响应被掐断 ✗
+        （DNS 通 / TCP 0.12s / 换 UA·Referer·HTTP1.1 / 走代理 / 强制 IPv4 都无效）
+      ⇒ `update_crypto_prices` **7/7 超时** ✗
+      ⇒ 实测富途 OpenD（127.0.0.1:11111）能拉 `US.BITX` 日线 ✓
+         （ret=0，14 行，有 open/high/low/close/volume ✓）
+
+    ⚠️ `request_history_kline` 返回 **3 个值** (ret, data, page_req_key) ✗
+      ⇒ 按 2 个解包会 `ValueError` ✗
+    ⚠️ `futu.RET_OK` 就是整数 **0** ✓（不能用字符串比较）
+    """
+    import futu
+
+    ctx = None
+    try:
+        ctx = futu.OpenQuoteContext(host="127.0.0.1", port=11111)
+        _r = ctx.request_history_kline(
+            "US." + symbol, start=str(fromdate)[:10],
+            ktype=futu.KLType.K_DAY, max_count=max_count)
+        # 兼容 2/3 元组 ✓
+        ret = _r[0] if isinstance(_r, tuple) and len(_r) else _r
+        data = _r[1] if isinstance(_r, tuple) and len(_r) > 1 else None
+    finally:
+        if ctx is not None:
+            try:
+                ctx.close()
+            except Exception:                         # noqa: BLE001
+                pass
+
+    if ret != 0 or data is None or not len(data):
+        raise RuntimeError("富途 %s 无数据（ret=%r）" % (symbol, ret))
+
+    recs = []
+    for _, r in data.iterrows():
+        try:
+            recs.append({
+                "date": pd.to_datetime(r["time_key"]),
+                "symbol": symbol,
+                "open": float(r["open"]),
+                "high": float(r["high"]),
+                "low": float(r["low"]),
+                "close": float(r["close"]),
+                "volume": float(r.get("volume") or 0),
+            })
+        except (ValueError, KeyError, TypeError):
+            continue
+    if not recs:
+        return pd.DataFrame(columns=PRICE_COLUMNS)
+    return pd.DataFrame(recs).sort_values("date").reset_index(drop=True)
+
+
 def update_crypto_prices(path=None, sleep=1.0):
     """增量更新加密 ETF + 币股价格，返回 (合并后 DataFrame, 各标的本次新增行数)。"""
     path = path or config.CRYPTO_PRICES_PATH
@@ -636,6 +690,18 @@ def update_crypto_prices(path=None, sleep=1.0):
             # 单标的异常不再静默 ✗：打印并继续（旧数据保留），不打断整批
             print(f"  [crypto] {sym} 抓取异常：{type(e).__name__}: {e}")
             new = pd.DataFrame()
+            # 🔴 2026-12-21：Nasdaq 响应被掐断（7/7 超时）⇒ **富途 OpenD fallback** ✓
+            try:
+                new = fetch_crypto_symbol_futu(sym, fromdate=fromdate)
+                if len(new):
+                    print(f"  [crypto] {sym} ✅ 富途 fallback：{len(new)} 行"
+                          f"（{new['date'].min().date()} → {new['date'].max().date()}）")
+                else:
+                    print(f"  [crypto] {sym} 富途 fallback：0 行 ✗")
+            except Exception as e2:                   # noqa: BLE001
+                print(f"  [crypto] {sym} 富途 fallback 也失败："
+                      f"{type(e2).__name__}: {e2}")
+                new = pd.DataFrame()
         # 空返回判定：fromdate 距今 >1 天仍 0 行 ⇒ 上游异常 ✗；
         # fromdate = 今天（old 已最新）⇒ 空返回是「无新数据」的正常情况 ✓
         if new.empty:
