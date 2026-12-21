@@ -423,10 +423,31 @@ def build_snapshot():
             _by_acc[_acc] = _sub["date"].max() if len(_sub) else None
     _stock_latest = _by_acc.get("stock") or _pos_all_latest
     _crypto_latest = _by_acc.get("crypto") or _stock_latest
-    _latest_set = {d for d in (_stock_latest, _crypto_latest) if d is not None}
-    pos_latest = (pos[pos["date"].isin(_latest_set)]
-                  if "account" in pos.columns
-                  else pos[pos["date"] == _pos_all_latest])
+    # 🔴 2026-12-21：**必须按「账户 + 日期」过滤，不能只按 `date.isin`** ✗✗✗
+    #   事故（12-18 简报）：
+    #     `🔻 BTC ... 现价 **45557.3**（快照价）` + `🔻 BTC ... 现价 **46344.9**`
+    #     `账户明细: ... **币2755** / 现金634 ｜ ⚠️ **未归因-1366**（持仓缺行）`
+    #   根因：
+    #     `_stock_latest` = **12-18**（周五）、`_crypto_latest` = **12-20**（周日）
+    #     `_latest_set` = {12-18, 12-20}
+    #     `pos[pos["date"].isin(_latest_set)]` ⇒ **这两个日期的所有行** ✗
+    #       · 12-18 的 stock 行：YINN ✓
+    #       · 12-18 的 crypto 行：BTC 45557.3 ✗（**不该要**）
+    #       · 12-20 的 crypto 行：BTC 46344.9 ✓
+    #     ⇒ **BTC 出现两次** ✗
+    #     ⇒ 币 2755 = 1366 + 1389 ⇒ 未归因 -1366 ⇒ 敞口/指令/风控全错 ✗
+    #   ⇒ 分账户：**stock 只取 `_stock_latest` 的 stock 行；
+    #              crypto 只取 `_crypto_latest` 的 crypto 行** ✓
+    #   ⚠️ 没有 `account` 列时（旧 fixture）⇒ 退回旧行为 ✓
+    if "account" in pos.columns:
+        _m = pd.Series(False, index=pos.index)
+        if _stock_latest is not None:
+            _m |= (pos["account"] == "stock") & (pos["date"] == _stock_latest)
+        if _crypto_latest is not None:
+            _m |= (pos["account"] == "crypto") & (pos["date"] == _crypto_latest)
+        pos_latest = pos[_m]
+    else:
+        pos_latest = pos[pos["date"] == _pos_all_latest]
     latest = _stock_latest               # `snap["date"]` 用**股票**的 ✓
     # 🔴 2026-12-09：**`UNATTR` 在这里就分离出去** ✗✗
     #   事故（12-08 那份）：`UNATTR` 混进 `snap["positions"]` ⇒
@@ -548,14 +569,21 @@ def build_snapshot():
     #   同 `positions` 的问题：周六时 crypto 有 12-12 行、stock 只有 12-11 行
     #   ⇒ 若取全局 `max()` ⇒ `acc_latest` **只有 crypto** ⇒ **股票净值丢失** ✗
     #   ⇒ 简报的「账户净值 stock」会缺 ⇒ 净值/敞口/压力测试全错 ✗
-    _acc_latest_set = set()
+    # 🔴 2026-12-21：**同 positions：按「账户 + 日期」过滤** ✗✗✗
+    #   原来 `acc[acc["date"].isin(_acc_latest_set)]` ⇒ 也含「12-18 的 crypto」✗
+    #   ⇒ `snap["accounts"]` 的 dict 覆盖碰巧取到了 12-20 的 ✓
+    #     但**顺序不定** ⇒ 若 12-18 在后 ⇒ 取到 **1998.94**（错）✗
+    #   ⇒ 改成按账户过滤 ✓
     if "account" in acc.columns:
+        _m_acc = pd.Series(False, index=acc.index)
         for _acc in ("stock", "crypto"):
             _sub = acc[acc["account"] == _acc]
             if len(_sub):
-                _acc_latest_set.add(_sub["date"].max())
-    acc_latest = (acc[acc["date"].isin(_acc_latest_set)]
-                  if _acc_latest_set else acc[acc["date"] == acc["date"].max()])
+                _m_acc |= (acc["account"] == _acc) & (
+                    acc["date"] == _sub["date"].max())
+        acc_latest = acc[_m_acc]
+    else:
+        acc_latest = acc[acc["date"] == acc["date"].max()]
     snap["accounts"] = {r["account"]: float(r["net_value"]) for _, r in acc_latest.iterrows()}
     # 🔴 2026-10-31：**现金明细** ✗ —— 简报里「加密净值 2,742 vs BTC 市值 2,318，
     # 差 425」一直没人能解释（是闲置 USDT？还是借币利息？✗）
