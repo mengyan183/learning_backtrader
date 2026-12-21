@@ -62,12 +62,59 @@ def test_survives_per_symbol_exception(monkeypatch, tmp_path):
         })
 
     monkeypatch.setattr(fmod, "fetch_crypto_symbol", fake_fetch)
+    # 🔴 2026-12-21：**Nasdaq 一次失败 ⇒ 后面的标的直接走富途** ✓
+    #   ⇒ 这里也要 stub 富途（否则 COIN 会去连真 OpenD ✗）
+    def fake_futu(symbol, **kw):
+        return pd.DataFrame({
+            "symbol": [symbol],
+            "date": pd.to_datetime([today]),
+            "close": [9.9],
+        })
+    monkeypatch.setattr(fmod, "fetch_crypto_symbol_futu", fake_futu)
 
     merged, added = fmod.update_crypto_prices(path=old, sleep=0)
-    assert added["MSTR"] == 0           # 异常标的无新增
+    assert added["MSTR"] == 1           # 走**富途 fallback** 也拿到了 ✓（原为 0 ✗）
     assert added["COIN"] == 1           # 其他标的正常新增
     assert "MSTR" in merged["symbol"].unique()  # 旧数据保留
     assert "COIN" in merged["symbol"].unique()
+
+
+def test_nasdaq_down_short_circuits_to_futu(monkeypatch, tmp_path):
+    """🔴 2026-12-21：**Nasdaq 一次失败后，后面的标的直接走富途** ✓
+
+    事故：Nasdaq 超时 1 个标的 = 5 次重试 × 35s + backoff ≈ **222s** ✗
+      ⇒ 7 个 × 222s = 1554s ⇒ 每日链 `run_guarded 600` 只够 ~2.7 个 ✗
+    修法：第一个 Nasdaq 失败 ⇒ `_nasdaq_down = True` ⇒ 后续不再试 Nasdaq ✓
+    """
+    old = _old_csv(tmp_path, {
+        "symbol": ["MSTR", "COIN"],
+        "date": pd.to_datetime(["2026-10-19", "2026-10-19"]),
+        "close": [1.0, 2.0],
+    })
+    today = pd.Timestamp.today().normalize()
+    _patch_base(monkeypatch, today)
+
+    calls = {"nasdaq": 0, "futu": 0}
+
+    def fake_fetch(symbol, **kw):
+        calls["nasdaq"] += 1
+        raise RuntimeError("Nasdaq 超时")
+
+    def fake_futu(symbol, **kw):
+        calls["futu"] += 1
+        return pd.DataFrame({
+            "symbol": [symbol],
+            "date": pd.to_datetime([today]),
+            "close": [9.9],
+        })
+
+    monkeypatch.setattr(fmod, "fetch_crypto_symbol", fake_fetch)
+    monkeypatch.setattr(fmod, "fetch_crypto_symbol_futu", fake_futu)
+
+    merged, added = fmod.update_crypto_prices(path=old, sleep=0)
+    assert calls["nasdaq"] == 1, "Nasdaq 只该试 **1 次**（第一个标的）✗ 实际 %d" % calls["nasdaq"]
+    assert calls["futu"] == 2, "两个标的都该走富途 ✓ 实际 %d" % calls["futu"]
+    assert added["MSTR"] == 1 and added["COIN"] == 1
 
 
 def test_no_warn_when_up_to_date(monkeypatch, capsys, tmp_path):

@@ -681,16 +681,29 @@ def update_crypto_prices(path=None, sleep=1.0):
 
     frames = []
     stale = []   # MT-46 连带修复：本轮「该有数据却抓到 0 行」的标的（此前静默容忍 ✗）
+    # 🔴 2026-12-21：**Nasdaq 一次失败后，后面的标的直接走富途** ✗✗✗
+    #   实测：Nasdaq 超时 1 个标的 = 5 次重试 × 35s + backoff ≈ **222s** ✗
+    #     ⇒ 7 个 × 222s = **1554s ≈ 26 分钟** ✗
+    #     ⇒ 而每日链是 `run_guarded 600` ⇒ 600s 只够 **~2.7 个标的** ✗
+    #     ⇒ 剩下 4 个永远补不上 ✗
+    #   ⇒ 短路：第一个 Nasdaq 失败后 `_nasdaq_down = True`
+    #     ⇒ 后面的标的**不再试 Nasdaq**，直接 `fetch_crypto_symbol_futu` ✓
+    _nasdaq_down = False
     for sym in symbols:
         start, _ = missing_ranges(old, sym)
         fromdate = start.strftime("%Y-%m-%d") if start is not None else "2010-01-01"
-        try:
-            new = fetch_crypto_symbol(sym, fromdate=fromdate)
-        except Exception as e:
-            # 单标的异常不再静默 ✗：打印并继续（旧数据保留），不打断整批
-            print(f"  [crypto] {sym} 抓取异常：{type(e).__name__}: {e}")
-            new = pd.DataFrame()
-            # 🔴 2026-12-21：Nasdaq 响应被掐断（7/7 超时）⇒ **富途 OpenD fallback** ✓
+        new = pd.DataFrame()
+        _err = None
+        if not _nasdaq_down:
+            try:
+                new = fetch_crypto_symbol(sym, fromdate=fromdate)
+            except Exception as e:
+                # 单标的异常不再静默 ✗：打印并继续（旧数据保留），不打断整批
+                print(f"  [crypto] {sym} 抓取异常：{type(e).__name__}: {e}")
+                _err = e
+                _nasdaq_down = True
+        if _err is not None or _nasdaq_down:
+            # 🔴 2026-12-21：Nasdaq 响应被掐断 ⇒ **富途 OpenD fallback** ✓
             try:
                 new = fetch_crypto_symbol_futu(sym, fromdate=fromdate)
                 if len(new):
