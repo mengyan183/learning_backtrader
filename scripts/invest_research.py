@@ -399,6 +399,28 @@ def _okx_ticker(sym):
 
 
 # ---------------------------------------------------------------- 数据快照
+def _latest_per_account(df, acc_col="account", date_col="date"):
+    """**每个账户只取该账户最新日期的行** ✓（2026-12-21 抽出，便于测试）。
+
+    🔴 为什么不能用 `df[df[date_col].isin({stock_latest, crypto_latest})]` ✗
+      事故（12-18 简报）：`_stock_latest`=12-18、`_crypto_latest`=12-20
+      ⇒ `isin({12-18, 12-20})` 取到**两个日期的所有行** ✗
+        · 12-18 的 crypto 行（BTC 45557.3）✗ 不该要
+        · 12-20 的 crypto 行（BTC 46344.9）✓
+      ⇒ **BTC 出现两次** ⇒ 币 2755 / 未归因 -1366 ✗
+    ⇒ 按「账户 + 日期」过滤：每个账户只保留自己最新那天 ✓
+    ⚠️ 没有 `account` 列时（旧 fixture）⇒ 退回「全局最新日期」✓
+    """
+    import pandas as pd          # 本模块风格：函数内 import（无模块级 pandas）✓
+    if acc_col not in df.columns:
+        return df[df[date_col] == df[date_col].max()]
+    _m = pd.Series(False, index=df.index)
+    for _acc in df[acc_col].dropna().unique():
+        _sub = df[df[acc_col] == _acc]
+        _m |= (df[acc_col] == _acc) & (df[date_col] == _sub[date_col].max())
+    return df[_m]
+
+
 def build_snapshot():
     import pandas as pd
     snap = {}
@@ -439,15 +461,7 @@ def build_snapshot():
     #   ⇒ 分账户：**stock 只取 `_stock_latest` 的 stock 行；
     #              crypto 只取 `_crypto_latest` 的 crypto 行** ✓
     #   ⚠️ 没有 `account` 列时（旧 fixture）⇒ 退回旧行为 ✓
-    if "account" in pos.columns:
-        _m = pd.Series(False, index=pos.index)
-        if _stock_latest is not None:
-            _m |= (pos["account"] == "stock") & (pos["date"] == _stock_latest)
-        if _crypto_latest is not None:
-            _m |= (pos["account"] == "crypto") & (pos["date"] == _crypto_latest)
-        pos_latest = pos[_m]
-    else:
-        pos_latest = pos[pos["date"] == _pos_all_latest]
+    pos_latest = _latest_per_account(pos)
     latest = _stock_latest               # `snap["date"]` 用**股票**的 ✓
     # 🔴 2026-12-09：**`UNATTR` 在这里就分离出去** ✗✗
     #   事故（12-08 那份）：`UNATTR` 混进 `snap["positions"]` ⇒
@@ -574,16 +588,7 @@ def build_snapshot():
     #   ⇒ `snap["accounts"]` 的 dict 覆盖碰巧取到了 12-20 的 ✓
     #     但**顺序不定** ⇒ 若 12-18 在后 ⇒ 取到 **1998.94**（错）✗
     #   ⇒ 改成按账户过滤 ✓
-    if "account" in acc.columns:
-        _m_acc = pd.Series(False, index=acc.index)
-        for _acc in ("stock", "crypto"):
-            _sub = acc[acc["account"] == _acc]
-            if len(_sub):
-                _m_acc |= (acc["account"] == _acc) & (
-                    acc["date"] == _sub["date"].max())
-        acc_latest = acc[_m_acc]
-    else:
-        acc_latest = acc[acc["date"] == acc["date"].max()]
+    acc_latest = _latest_per_account(acc)
     snap["accounts"] = {r["account"]: float(r["net_value"]) for _, r in acc_latest.iterrows()}
     # 🔴 2026-10-31：**现金明细** ✗ —— 简报里「加密净值 2,742 vs BTC 市值 2,318，
     # 差 425」一直没人能解释（是闲置 USDT？还是借币利息？✗）
