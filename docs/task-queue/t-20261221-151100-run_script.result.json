@@ -1,0 +1,13 @@
+{
+  "id": "t-20261221-151100-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_crypto_alt_source.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"probe_crypto_alt_source.py\", \"args\": [], \"stdout\": \"============================================================\\n### ① yfinance\\n  ✅ yfinance 已装：1.7.0\\n\\n### ② yfinance 拉 BITX\\n  ❌ YFRateLimitError: Too Many Requests. Rate limited. Try after a while.\\n\\n============================================================\\n### ③ 富途 OpenD 拉 US.BITX 日线\\n  futu 版本：10.12.7208\\n2026-12-21 15:12:32,335 | 1357 | 140704265769408 | [open_context_base.py:411] _init_connect_sync: New connect ready: conn=7540675559380786745(1) context=<futu.quote.open_quote_context.OpenQuoteContext object at 0x7f7841e56140>\\n  返回长度=3  ret=0\\n  rows=14\\n       code                        name             time_key     open   close      high      low  pe_ratio  turnover_rate        volume     turnover  change_rate  last_close\\n9   US.BITX  2倍比特币ETF-Volatility Shares  2026-12-14 00:00:00  5.59595  5.5361  5.721734  5.51625       0.0        0.12931  9.983772e+06   56093750.0    -0.359066     5.55605\\n10  US.BITX  2倍比特币ETF-Volatility Shares  2026-12-15 00:00:00  5.24000  5.2700  5.375000  5.08000       0.0        0.24003  1.856901e+07   96338953.0    -4.806633     5.53610\\n11  US.BITX  2倍比特币ETF-Volatility Shares  2026-12-16 00:00:00  4.81000  4.9000  4.947700  4.59030       0.0        0.30121  2.330152e+07  112224018.0    -7.020873     5.27000\\n12  US.BITX  2倍比特币ETF-Volatility Shares  2026-12-17 00:00:00  5.21000  5.4100  5.490000  5.17500       0.0        0.26085  2.025518e+07  107637583.0    10.408163     4.90000\\n13  US.BITX  2倍比特币ETF-Volatility Shares  2026-12-18 00:00:00  4.95000  5.3100  5.380000  4.94500       0.0        0.28876  2.344752e+07  122036292.0    -1.848429     5.41000\\n2026-12-21 15:12:32,447 | 1357 | 123145419943936 | [open_context_base.py:522] on_disconnect: Disconnected: conn=0(1) reason=CallClose\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-21T15:12:28",
+  "finished_at": "2026-12-21T15:12:32",
+  "duration_s": 4.36
+}
