@@ -56,12 +56,24 @@ def main():
         ctx = OpenQuoteContext(host="127.0.0.1", port=11111)
         try:
             from futu import KLType
-            ret, data = ctx.request_history_kline(
+            # 🔴 2026-12-21：`request_history_kline` 返回 **3 个值**
+            #   （ret, data, page_req_key）✗ —— 我上次按 2 个解包 ⇒ ValueError ✗
+            #   ⇒ 这里**兼容 2/3 元组** ✓（`get_history_kline` 是 2 元组）
+            _r = ctx.request_history_kline(
                 "US.BITX", start="2026-12-01", end="2026-12-21",
                 ktype=KLType.K_DAY, max_count=30)
-            print("  ret=%s  rows=%s" % (ret, len(data) if hasattr(data, "__len__") else "?"))
+            ret = _r[0] if isinstance(_r, tuple) and len(_r) else _r
+            data = _r[1] if isinstance(_r, tuple) and len(_r) > 1 else None
+            print("  返回长度=%s  ret=%s"
+                  % (len(_r) if isinstance(_r, tuple) else "?",
+                     ret))
+            if ret != futu.RET_OK:
+                print("  ⚠️ futu 返回非 OK：%s" % (data,))
             if hasattr(data, "tail"):
+                print("  rows=%d" % len(data))
                 print(data.tail(5).to_string())
+            else:
+                print("  data=%r" % (data,))
         finally:
             try:
                 ctx.close()
