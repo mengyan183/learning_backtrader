@@ -1,0 +1,12 @@
+{
+  "id": "t-20261223-172133-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "evolve_walkforward.py",
+    "args": [
+      "--write"
+    ]
+  },
+  "status": "pending",
+  "created_at": "2026-12-23T17:21:33"
+}
