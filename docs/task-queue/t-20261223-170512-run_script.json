@@ -1,0 +1,9 @@
+{
+  "id": "t-20261223-170512-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_putcall_after_fill.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-23T17:05:12"
+}
