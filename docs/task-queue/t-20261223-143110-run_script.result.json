@@ -1,0 +1,17 @@
+{
+  "id": "t-20261223-143110-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "backfill_putcall_gap.py",
+    "args": [
+      "--build"
+    ],
+    "timeout": "1800"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"backfill_putcall_gap.py\", \"args\": [\"--build\"], \"stdout\": \"基底（官方 CSV）：3253 条，2006-11-01 → 2019-10-04\\n近期（逐日页面）：1811 条，2019-10-07 → 2026-12-21\\n合并 → /Users/xingguo/learning_backtrader/Data/raw/putcall.csv：共 5064 条（2006-11-01 → 2026-12-21）\\ntotal_ratio 非空：5064 条\\n回填 2019-10-07 → 2023-12-29：待补 **39** 个工作日（已存在 1066）\\n完成：新增 **0** 行，空响应 39，错误 0；putcall_daily_gap.csv 现含 **1066** 行\\nsentiment.csv: 9342 行 (1990-01-02 → 2026-12-21)，8 列\\n  Put-Call 最新 2026-12-21: total=0.76 equity=0.57\\n已重建 putcall.csv 并并入 sentiment.csv\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-23T14:32:05",
+  "finished_at": "2026-12-23T14:33:25",
+  "duration_s": 79.74
+}
