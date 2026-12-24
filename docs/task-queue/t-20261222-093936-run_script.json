@@ -1,9 +1,0 @@
-{
-  "id": "t-20261222-093936-run_script",
-  "action": "run_script",
-  "params": {
-    "script": "probe_putcall_weekend.py"
-  },
-  "status": "pending",
-  "created_at": "2026-12-22T09:39:36"
-}
