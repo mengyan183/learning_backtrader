@@ -57,6 +57,16 @@ MONITORED = {
     "fred_DFF.csv",             # 2026-11-03 告警：停更 26 天
     # 🔴 2026-11-03 复核新增（审计判「孤儿」是**误判** ✗）：
     "watchlist_3x.csv",         # dashboard `server.py:454` + `build_watchlist_3x.py:36`
+    # 🔴 2026-12-24：**putcall 日快照不是死文件** ✗（原列在 DEAD 里 ⇒ 会误删 ✗）
+    #   · `build_putcall.py` 的 `glob(putcall_daily*.csv)` **读这三个** ✓
+    #   · `invest_research.py` 的 `_putcall_ratio` / `_factor_source_dates`
+    #     读 `putcall_daily_latest.csv` ✓
+    #   ⇒ 若被 `--apply` 删掉：putcall.csv 会丢 2024-2026（又出现 3 年空洞 ✗）
+    #     + 简报的 `（ratio 0.xx）` / 〔MM-DD〕 消失 ✗
+    #   ⚠️ 2026-12-23 补的 `putcall_daily_gap.csv`（2019-10-07 → 2023-12-29）
+    #     同样在 glob 里 ✓（本来就不在 DEAD ✓）
+    "putcall_daily_1.csv", "putcall_daily_2.csv", "putcall_daily_latest.csv",
+    "putcall_daily_gap.csv",
 }
 
 #: 2026-11-03 审计出的**死文件** ✓（已剔除 `MONITORED` 里的 ✗）
@@ -65,8 +75,6 @@ DEAD = (
     "equitypc.csv", "equitypcarchive.csv", "etppc.csv",
     "indexpc.csv", "indexpcarchive.csv", "pcratioarchive.csv",
     "spxpc.csv", "totalpc.csv", "totalpcarchive.csv", "vixpc.csv",
-    # --- putcall 日快照（已废弃）
-    "putcall_daily_1.csv", "putcall_daily_2.csv", "putcall_daily_latest.csv",
     # --- FRED 已停抓且无人读
     "fred_DCOILBRENTEU.csv", "fred_DCOILWTICO.csv",
     # --- 其他

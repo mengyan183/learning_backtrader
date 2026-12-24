@@ -1,11 +1,14 @@
 {
   "dirs": [
     "evolution/experiments/factor-adoption",
-    "evolution/verify-log"
+    "evolution/verify-log",
+    "evolution/experiments/portfolio"
   ],
   "files": [
     "evolution/hypotheses.md",
     "evolution/factors.md",
-    "evolution/hypothesis_results.md"
+    "evolution/hypothesis_results.md",
+    "evolution/walkforward-report.md",
+    "evolution/walkforward-decision.md"
   ]
 }
