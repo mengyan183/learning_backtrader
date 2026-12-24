@@ -1,0 +1,9 @@
+{
+  "id": "t-20261224-101226-run_pytest",
+  "action": "run_pytest",
+  "params": {
+    "files": "tests/test_walkforward_verdict_numbers.py"
+  },
+  "status": "pending",
+  "created_at": "2026-12-24T10:12:26"
+}
