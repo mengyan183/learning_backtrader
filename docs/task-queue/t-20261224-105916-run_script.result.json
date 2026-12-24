@@ -1,0 +1,13 @@
+{
+  "id": "t-20261224-105916-run_script",
+  "action": "run_script",
+  "params": {
+    "script": "probe_walkforward_vals.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"script\": \"probe_walkforward_vals.py\", \"args\": [], \"stdout\": \"报告段数：27\\n标的       变体             劣化     有效     总窗 warmup     声明\\nTQQQ     V-ATR          20     29     41     12     21\\nTQQQ     V-BAA          19     29     41     12     22\\nTQQQ     V-CORR         10     29     41     12     31\\nTQQQ     V-DDC           0     29     41     12     41\\nTQQQ     V-H7            0     29     41     12     41\\nTQQQ     V-MA           14     29     41     12     27\\nTQQQ     V-PVOL          0     29     41     12     41\\nTQQQ     V-TREND-AMMO      0     29     41     12     41\\nTQQQ     V-VOL          19     29     41     12     22\\n\\n--- 报告头 5 行 ---\\n# walk-forward 重标定报告（C-5，2026-12-23）\\n\\n> 由 scripts/evolve_walkforward.py 生成 · 确定性判据（无 LLM 判决）\\n> 判据：>=60% 季度窗「不劣化/等价」⇒ 维持观察；否则建议归档；窗数<3 ⇒ 样本不足\\n> 等价口径：年化差 < ±0.50pp 且回撤差 < ±1.0pp 视为等价（不拖累判定）\\n\", \"stderr\": \"\"}",
+  "started_at": "2026-12-24T11:00:24",
+  "finished_at": "2026-12-24T11:00:24",
+  "duration_s": 0.04
+}
