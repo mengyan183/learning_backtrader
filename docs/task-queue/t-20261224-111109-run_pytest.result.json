@@ -1,0 +1,13 @@
+{
+  "id": "t-20261224-111109-run_pytest",
+  "action": "run_pytest",
+  "params": {
+    "files": "tests/test_walkforward_verdict_numbers.py"
+  },
+  "status": "done",
+  "rc": 0,
+  "output": "{\"ok\": true, \"rc\": 0, \"failed\": [], \"tail\": \"........                                                                 [100%]\\n8 passed in 0.07s\"}",
+  "started_at": "2026-12-24T11:12:14",
+  "finished_at": "2026-12-24T11:12:15",
+  "duration_s": 0.4
+}
